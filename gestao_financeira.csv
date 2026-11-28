@@ -1,0 +1,33 @@
+Módulo;Funcionalidade;Situação Original;Status;Observações
+Gestão financeira;Cadastro de contas bancárias;Implementado e testado;; 
+Gestão financeira;Cadastro de carteira em dinheiro;Não confirmado;; 
+Gestão financeira;Visualização de saldo e movimentações;Parcial;; 
+Gestão financeira;Cadastro manual de receitas e despesas;Implementado e testado;; 
+Gestão financeira;Organização e categorização;Pendente;; 
+Gestão financeira;Dashboard com receitas, despesas e saldo;Frontend atualizado;;Conferir se indicadores estão ligados aos dados reais
+Gestão financeira;Filtros por período, conta e tipo;Backend implementado;; 
+Importação de movimentações;Importação OFX;Pendente;; 
+Importação de movimentações;Importação CSV;Pendente;; 
+Importação de movimentações;Prevenção de duplicidade;Pendente;; 
+Importação de movimentações;Associação com contas;Pendente;; 
+Importação de movimentações;Organização das importações;Pendente;; 
+Cobranças;Cadastro manual;Planejado;;Próxima funcionalidade a desenvolver
+Cobranças;Nome do pagador;Planejado;; 
+Cobranças;Descrição, valor e vencimento;Planejado;; 
+Cobranças;Status das cobranças;Planejado;; 
+Cobranças;Identificação do pagamento;Planejado;;Cobrança pode existir sem conta bancária; conta só no recebimento
+Conciliação financeira com IA;Comparar cobranças e transações;Pendente;; 
+Conciliação financeira com IA;Identificar correspondências;Pendente;; 
+Conciliação financeira com IA;Sugerir pagamentos;Pendente;; 
+Conciliação financeira com IA;Alertar sobre divergências;Pendente;; 
+Conciliação financeira com IA;Análise e confirmação pelo usuário;Pendente;;IA apenas sugere e alerta; nunca confirma ou altera dados
+Documentos e comprovantes;Anexar comprovantes;Pendente;; 
+Documentos e comprovantes;Armazenamento de documentos;Infraestrutura planejada;;Backblaze B2 discutido, não implementado
+Documentos e comprovantes;Referências a notas fiscais;Pendente;; 
+Autenticação e segurança;Cadastro;Implementado e testado;; 
+Autenticação e segurança;Login;Implementado e testado;; 
+Autenticação e segurança;Recuperação de senha;Pendente;; 
+Autenticação e segurança;Gerenciamento de sessão;Implementado e testado;; 
+Autenticação e segurança;Exclusão da conta;Pendente;; 
+Autenticação e segurança;Isolamento dos dados;Implementado nas áreas testadas;; 
+Autenticação e segurança;Não armazenar credenciais bancárias;Decisão arquitetural definida;; 
