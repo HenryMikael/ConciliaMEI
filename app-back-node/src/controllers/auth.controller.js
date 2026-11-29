@@ -88,10 +88,10 @@ export async function login(req, res, next) {
 
 export async function getCurrentUser(req, res, next) {
     try {
-        const [rows] = await pool.execute(
+        const { rows } = await pool.query(
             `SELECT id, name, email
              FROM users
-             WHERE id = ?
+             WHERE id = $1
              LIMIT 1`,
             [req.user.id]
         );
@@ -113,7 +113,6 @@ export async function getCurrentUser(req, res, next) {
         next(error);
     }
 }
-
 
 export async function refresh(req, res, next) {
     try {
@@ -171,10 +170,10 @@ export async function logout(req, res, next) {
         const token = req.cookies?.refreshToken;
 
         if (token) {
-            await pool.execute(
+            await pool.query(
                 `UPDATE refresh_tokens
                  SET revoked_at = CURRENT_TIMESTAMP
-                 WHERE token_hash = ?
+                 WHERE token_hash = $1
                    AND revoked_at IS NULL`,
                 [hashRefreshToken(token)]
             );

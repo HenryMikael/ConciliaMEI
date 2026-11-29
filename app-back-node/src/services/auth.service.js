@@ -20,15 +20,15 @@ export async function registerUser({ name, email, password }) {
     const userId = randomUUID();
 
     try {
-        await pool.execute(
+        await pool.query(
             `INSERT INTO users (id, name, email, password_hash)
-             VALUES (?, ?, ?, ?)`,
+             VALUES ($1, $2, $3, $4)`,
             [userId, name, email, passwordHash]
         );
 
         return { id: userId, name, email };
     } catch (error) {
-        if (error.code === "ER_DUP_ENTRY") {
+        if (error.code === "23505") {
             const duplicateError = new Error(
                 "This email is already registered."
             );
@@ -68,10 +68,10 @@ export function hashRefreshToken(token) {
 }
 
 export async function loginUser({ email, password }) {
-    const [rows] = await pool.execute(
+    const { rows } = await pool.query(
         `SELECT id, name, email, password_hash
          FROM users
-         WHERE email = ?
+         WHERE email = $1
          LIMIT 1`,
         [email]
     );
@@ -101,10 +101,10 @@ export async function loginUser({ email, password }) {
         authConfig.refreshTokenExpiresDays * 24 * 60 * 60 * 1000
     );
 
-    await pool.execute(
+    await pool.query(
         `INSERT INTO refresh_tokens
          (id, user_id, token_hash, expires_at)
-         VALUES (?, ?, ?, ?)`,
+         VALUES ($1, $2, $3, $4)`,
         [
             randomUUID(),
             user.id,
@@ -126,19 +126,19 @@ export async function loginUser({ email, password }) {
 
 export async function refreshUserSession(token) {
     const tokenHash = hashRefreshToken(token);
-    const connection = await pool.getConnection();
+    const connection = await pool.connect();
 
     try {
-        await connection.beginTransaction();
+        await connection.query("BEGIN");
 
-        const [rows] = await connection.execute(
+        const { rows } = await connection.query(
             `SELECT rt.id, rt.user_id, rt.expires_at, rt.revoked_at,
                     u.name, u.email
              FROM refresh_tokens rt
              JOIN users u ON u.id = rt.user_id
-             WHERE rt.token_hash = ?
+             WHERE rt.token_hash = $1
              LIMIT 1
-             FOR UPDATE`,
+             FOR UPDATE OF rt`,
             [tokenHash]
         );
 
@@ -149,14 +149,14 @@ export async function refreshUserSession(token) {
             session.revoked_at ||
             new Date(session.expires_at) <= new Date()
         ) {
-            await connection.rollback();
+            await connection.query("ROLLBACK");
             return null;
         }
 
-        await connection.execute(
+        await connection.query(
             `UPDATE refresh_tokens
              SET revoked_at = CURRENT_TIMESTAMP
-             WHERE id = ?`,
+             WHERE id = $1`,
             [session.id]
         );
 
@@ -168,10 +168,10 @@ export async function refreshUserSession(token) {
             authConfig.refreshTokenExpiresDays * 24 * 60 * 60 * 1000
         );
 
-        await connection.execute(
+        await connection.query(
             `INSERT INTO refresh_tokens
              (id, user_id, token_hash, expires_at)
-             VALUES (?, ?, ?, ?)`,
+             VALUES ($1, $2, $3, $4)`,
             [
                 randomUUID(),
                 session.user_id,
@@ -180,7 +180,7 @@ export async function refreshUserSession(token) {
             ]
         );
 
-        await connection.commit();
+        await connection.query("COMMIT");
 
         const user = {
             id: session.user_id,
@@ -194,7 +194,7 @@ export async function refreshUserSession(token) {
             refreshToken: newRefreshToken,
         };
     } catch (error) {
-        await connection.rollback();
+        await connection.query("ROLLBACK");
         throw error;
     } finally {
         connection.release();

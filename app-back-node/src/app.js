@@ -8,6 +8,10 @@ import healthRoutes from './routes/health.routes.js';
 import authRoutes from "./routes/auth.routes.js";
 import bankAccountRoutes from "./routes/bank-account.routes.js";
 import transactionRoutes from "./routes/transaction.routes.js";
+import chargeRoutes from "./routes/charge.routes.js";
+import chargeTransactionRoutes from "./routes/charge-transaction.routes.js";
+
+import { errorHandler } from "./middlewares/error.middleware.js";
 
 const app = express();
 
@@ -32,6 +36,11 @@ app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/bank-accounts", bankAccountRoutes);
 app.use("/api/transactions", transactionRoutes);
+app.use("/api/charges", chargeRoutes);
+app.use("/api/charges", chargeTransactionRoutes);
+
+// Global error handler
+app.use(errorHandler);
 
 export default app;
 

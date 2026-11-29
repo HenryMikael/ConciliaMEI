@@ -1,25 +1,13 @@
+import pg from "pg";
 
-import mysql from "mysql2/promise";
-import fs from "node:fs";
-import path from "node:path";
+const { Pool } = pg;
 
-const caPath = path.resolve("certs/ca.pem");
-
-const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
-
-    waitForConnections: true,
-    connectionLimit: 5,
-    queueLimit: 0,
-
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
     ssl: {
-        ca: fs.readFileSync(caPath),
-        rejectUnauthorized: true,
+        rejectUnauthorized: false,
     },
+    max: 5,
 });
 
 export default pool;

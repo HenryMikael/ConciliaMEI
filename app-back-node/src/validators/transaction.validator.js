@@ -9,10 +9,7 @@ export const createTransactionSchema = z.object({
     counterpartyName: z.string().trim().max(255).optional(),
     counterpartyTaxId: z.string().trim().max(20).optional(),
     referenceCode: z.string().trim().max(255).optional(),
-    transactionDate: z.iso.datetime().transform((val) => {
-        // Converte "2026-11-23T18:30:00.000Z" -> "2026-11-23 18:30:00"
-        return new Date(val).toISOString().slice(0, 19).replace("T", " ");
-    }),
+    transactionDate: z.iso.datetime(),
 });
 
 export const listTransactionsSchema = z.object({

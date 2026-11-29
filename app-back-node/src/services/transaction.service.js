@@ -1,3 +1,4 @@
+
 import { randomUUID } from "node:crypto";
 import pool from "../config/database.js";
 import { findBankAccount } from "./bank-account.service.js";
@@ -31,7 +32,7 @@ export async function createTransaction(userId, data) {
 
     const id = randomUUID();
 
-    await pool.execute(
+    await pool.query(
         `INSERT INTO transactions (
             id,
             user_id,
@@ -44,7 +45,10 @@ export async function createTransaction(userId, data) {
             counterparty_tax_id,
             reference_code,
             transaction_date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (
+            $1, $2, $3, $4, $5, $6,
+            $7, $8, $9, $10, $11
+        )`,
         [
             id,
             userId,
@@ -68,35 +72,35 @@ export async function createTransaction(userId, data) {
 }
 
 export async function listTransactions(userId, filters) {
-    const conditions = ["t.user_id = ?"];
+    const conditions = ["t.user_id = $1"];
     const params = [userId];
 
     if (filters.bankAccountId) {
-        conditions.push("t.bank_account_id = ?");
         params.push(filters.bankAccountId);
+        conditions.push(`t.bank_account_id = $${params.length}`);
     }
 
     if (filters.type) {
-        conditions.push("t.type = ?");
         params.push(filters.type);
+        conditions.push(`t.type = $${params.length}`);
     }
 
     if (filters.startDate) {
-        conditions.push("t.transaction_date >= ?");
         params.push(filters.startDate);
+        conditions.push(`t.transaction_date >= $${params.length}`);
     }
 
     if (filters.endDate) {
-        conditions.push(
-            "t.transaction_date < DATE_ADD(?, INTERVAL 1 DAY)"
-        );
         params.push(filters.endDate);
+        conditions.push(
+            `t.transaction_date < ($${params.length}::date + INTERVAL '1 day')`
+        );
     }
 
     const whereClause = conditions.join(" AND ");
 
     // Total de registros com os filtros aplicados
-    const [countRows] = await pool.execute(
+    const { rows: countRows } = await pool.query(
         `SELECT COUNT(*) AS total
          FROM transactions t
          WHERE ${whereClause}`,
@@ -108,22 +112,23 @@ export async function listTransactions(userId, filters) {
     const offset = (filters.page - 1) * filters.limit;
 
     // Busca os registros da página atual
-    const [rows] = await pool.execute(
+    const { rows } = await pool.query(
         `SELECT
             t.id,
-            t.bank_account_id AS bankAccountId,
+            t.bank_account_id AS "bankAccountId",
             t.amount,
             t.type,
             t.description,
-            t.counterparty_name AS counterpartyName,
-            t.counterparty_tax_id AS counterpartyTaxId,
-            t.reference_code AS referenceCode,
-            t.transaction_date AS transactionDate,
-            t.created_at AS createdAt
+            t.counterparty_name AS "counterpartyName",
+            t.counterparty_tax_id AS "counterpartyTaxId",
+            t.reference_code AS "referenceCode",
+            t.transaction_date AS "transactionDate",
+            t.created_at AS "createdAt"
          FROM transactions t
          WHERE ${whereClause}
          ORDER BY t.transaction_date DESC
-         LIMIT ? OFFSET ?`,
+         LIMIT $${params.length + 1}
+         OFFSET $${params.length + 2}`,
         [...params, filters.limit, offset]
     );
 
