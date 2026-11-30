@@ -10,6 +10,7 @@ import bankAccountRoutes from "./routes/bank-account.routes.js";
 import transactionRoutes from "./routes/transaction.routes.js";
 import chargeRoutes from "./routes/charge.routes.js";
 import chargeTransactionRoutes from "./routes/charge-transaction.routes.js";
+import ofxRoutes from "./routes/ofx.routes.js";
 
 import { errorHandler } from "./middlewares/error.middleware.js";
 
@@ -38,6 +39,7 @@ app.use("/api/bank-accounts", bankAccountRoutes);
 app.use("/api/transactions", transactionRoutes);
 app.use("/api/charges", chargeRoutes);
 app.use("/api/charges", chargeTransactionRoutes);
+app.use("/api/ofx", ofxRoutes);
 
 // Global error handler
 app.use(errorHandler);

@@ -1,4 +1,5 @@
 import { ZodError } from "zod";
+import multer from "multer";
 
 export function errorHandler(error, req, res, next) {
 
@@ -57,6 +58,29 @@ export function errorHandler(error, req, res, next) {
         return res.status(409).json({
             status: "error",
             message: "A record with this information already exists.",
+        });
+    }
+
+    // Erros de upload do Multer
+    if (error instanceof multer.MulterError) {
+        if (error.code === "LIMIT_FILE_SIZE") {
+            return res.status(413).json({
+                status: "error",
+                message: "O arquivo OFX excede o limite de 5 MB.",
+            });
+        }
+
+        return res.status(400).json({
+            status: "error",
+            message: "Erro ao enviar arquivo.",
+        });
+    }
+
+    // Arquivo com extensão inválida
+    if (error.message === "Apenas arquivos OFX são permitidos.") {
+        return res.status(400).json({
+            status: "error",
+            message: error.message,
         });
     }
 

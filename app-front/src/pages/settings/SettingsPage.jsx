@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import LGPDTermsButton from "@/components/LGPDTermsButton";
+import LGPDTermsButton from "@/components/ui/lgpd/LGPDTermsButton";
 import { cn } from "@/lib/utils";
 
 /*

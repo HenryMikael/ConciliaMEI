@@ -1,5 +1,10 @@
 import API_URL from "./apiConfig";
-import { setAccessToken, clearAccessToken } from "../lib/tokenStore";
+import { apiRequest } from "./apiClient";
+import {
+    setAccessToken,
+    clearAccessToken,
+} from "../lib/tokenStore";
+import { refreshAuthSession } from "./sessionApi";
 
 const AUTH_URL = `${API_URL}/api/auth`;
 
@@ -15,6 +20,7 @@ async function parseResponse(response) {
     return data;
 }
 
+// Rotas públicas (sem token): login, cadastro, esqueci/redefinir senha
 async function post(path, payload) {
     let response;
 
@@ -53,33 +59,7 @@ export async function register(name, email, password) {
 }
 
 export async function restoreSession() {
-    try {
-        const response = await fetch(`${AUTH_URL}/refresh`, {
-            method: "POST",
-            headers: { Accept: "application/json" },
-            credentials: "include",
-        });
-
-        if (!response.ok) {
-            clearAccessToken();
-            return null;
-        }
-
-        const result = await response.json();
-        const token = result?.data?.accessToken;
-
-        if (!token) {
-            clearAccessToken();
-            return null;
-        }
-
-        setAccessToken(token);
-
-        return result.data;
-    } catch {
-        clearAccessToken();
-        return null;
-    }
+    return refreshAuthSession();
 }
 
 export async function logout() {
@@ -92,4 +72,38 @@ export async function logout() {
     } finally {
         clearAccessToken();
     }
+}
+
+// ---- Recuperação de senha (rotas públicas) ----
+
+export function forgotPassword(email) {
+    return post("/forgot-password", { email });
+}
+
+export function resetPassword(token, password) {
+    return post("/reset-password", { token, password });
+}
+
+// ---- Rotas autenticadas: o apiRequest já envia o Bearer e renova o token se der 401 ----
+
+export function getCurrentUser() {
+    return apiRequest("/api/auth/me");
+}
+
+export function changePassword(currentPassword, newPassword) {
+    return apiRequest("/api/auth/change-password", {
+        method: "PUT",
+        body: JSON.stringify({ currentPassword, newPassword }),
+    });
+}
+
+export async function deleteAccount(currentPassword) {
+    const result = await apiRequest("/api/auth/delete-account", {
+        method: "DELETE",
+        body: JSON.stringify({ currentPassword }),
+    });
+
+    clearAccessToken();
+
+    return result;
 }

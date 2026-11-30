@@ -9,7 +9,7 @@ import AuthLayout, {
     GoogleButton
 } from '../../../components/layout/AuthLayout';
 
-import LGPDpopup from '@/components/ui/LGPDpopUp';
+import LGPDpopup from '@/components/ui/lgpd/LGPDpopUp';
 import { useAuth } from "@/context/useAuth";
 
 export default function LoginPage() {

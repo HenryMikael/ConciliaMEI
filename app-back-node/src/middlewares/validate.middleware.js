@@ -1,4 +1,3 @@
-
 export function validate(schema, source = "body") {
     return (req, res, next) => {
         const result = schema.safeParse(req[source]);
@@ -14,7 +13,12 @@ export function validate(schema, source = "body") {
             });
         }
 
-        req[source] = result.data;
+        // Express não permite sobrescrever req.query.
+        if (source === "query") {
+            req.validatedQuery = result.data;
+        } else {
+            req[source] = result.data;
+        }
 
         next();
     };

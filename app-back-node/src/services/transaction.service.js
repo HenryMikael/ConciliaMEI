@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import pool from "../config/database.js";
 import { findBankAccount } from "./bank-account.service.js";
@@ -13,20 +12,6 @@ export async function createTransaction(userId, data) {
     if (!account) {
         const error = new Error("Bank account not found.");
         error.statusCode = 404;
-        throw error;
-    }
-
-    // Valida o valor
-    if (!Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0) {
-        const error = new Error("Invalid transaction amount.");
-        error.statusCode = 400;
-        throw error;
-    }
-
-    // Valida o tipo
-    if (!["income", "expense"].includes(data.type)) {
-        const error = new Error("Invalid transaction type.");
-        error.statusCode = 400;
         throw error;
     }
 
@@ -109,12 +94,21 @@ export async function listTransactions(userId, filters) {
 
     const total = Number(countRows[0].total);
 
-    const offset = (filters.page - 1) * filters.limit;
+    const page = Number.isInteger(filters.page) && filters.page > 0
+        ? filters.page
+        : 1;
+
+    const limit = Number.isInteger(filters.limit) && filters.limit > 0
+        ? filters.limit
+        : 20;
+
+    const offset = (page - 1) * limit;
 
     // Busca os registros da página atual
     const { rows } = await pool.query(
         `SELECT
             t.id,
+            t.external_id AS "externalId",
             t.bank_account_id AS "bankAccountId",
             t.amount,
             t.type,
@@ -129,16 +123,16 @@ export async function listTransactions(userId, filters) {
          ORDER BY t.transaction_date DESC
          LIMIT $${params.length + 1}
          OFFSET $${params.length + 2}`,
-        [...params, filters.limit, offset]
+        [...params, limit, offset],
     );
 
     return {
         items: rows,
         pagination: {
-            page: filters.page,
-            limit: filters.limit,
+            page,
+            limit,
             total,
-            totalPages: Math.ceil(total / filters.limit),
+            totalPages: Math.ceil(total / limit),
         },
     };
 }

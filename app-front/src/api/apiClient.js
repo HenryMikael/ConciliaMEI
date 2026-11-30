@@ -1,48 +1,9 @@
 import API_URL from "./apiConfig";
 import {
     getAccessToken,
-    setAccessToken,
     clearAccessToken,
 } from "../lib/tokenStore";
-
-let refreshPromise = null;
-
-async function refreshSession() {
-    if (!refreshPromise) {
-        refreshPromise = (async () => {
-            try {
-                const response = await fetch(`${API_URL}/api/auth/refresh`, {
-                    method: "POST",
-                    headers: { Accept: "application/json" },
-                    credentials: "include",
-                });
-
-                if (!response.ok) {
-                    clearAccessToken();
-                    return null;
-                }
-
-                const result = await response.json();
-                const token = result?.data?.accessToken;
-
-                if (!token) {
-                    clearAccessToken();
-                    return null;
-                }
-
-                setAccessToken(token);
-                return token;
-            } catch {
-                clearAccessToken();
-                return null;
-            } finally {
-                refreshPromise = null;
-            }
-        })();
-    }
-
-    return refreshPromise;
-}
+import { refreshAuthSession } from "./sessionApi";
 
 async function sendRequest(path, options = {}, token = getAccessToken()) {
     const headers = {
@@ -88,7 +49,8 @@ export async function apiRequest(path, options = {}) {
 
     // Tenta renovar somente se a requisição autenticada falhar por 401.
     if (response.status === 401 && getAccessToken()) {
-        const newToken = await refreshSession();
+        const session = await refreshAuthSession();
+        const newToken = session?.accessToken;
 
         if (newToken) {
             try {
