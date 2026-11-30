@@ -47,7 +47,7 @@ export default function ResetPasswordPage() {
             await resetPassword(token, password);
             setDone(true);
             setNotice('Senha redefinida com sucesso! Redirecionando para o login...');
-            setTimeout(() => navigate('/auth/login', { replace: true }), 2000);
+            setTimeout(() => navigate('auth/sign-up', { replace: true }), 2000);
         } catch (err) {
             setNotice(err.message || 'Não foi possível redefinir a senha. Tente novamente.');
         } finally {
@@ -89,7 +89,7 @@ export default function ResetPasswordPage() {
             <div className="mt-1 flex w-full justify-center">
                 <Link
                     className="auth-login-link inline-flex! w-auto! flex-row items-center gap-1.5 whitespace-nowrap"
-                    to="/auth/login"
+                    to="/auth/sign-up"
                 >
                     <ArrowLeft
                         size={14}

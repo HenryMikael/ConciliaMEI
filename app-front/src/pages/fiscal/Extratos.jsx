@@ -256,12 +256,169 @@ export default function Extratos() {
     );
   }
 
-  return (
+    return (
     <main className="min-h-screen bg-background text-foreground px-4 py-8 sm:px-6 lg:px-10">
       <div className="mx-auto max-w-7xl space-y-8">
 
-        {/* ... (Cabeçalho, Erro, Importação e Indicadores permanecem iguais) ... */}
-        {/* Vou omitir para focar nas alterações da tabela e filtros */}
+        {/* Cabeçalho */}
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium text-muted-foreground">
+              Financeiro / Extratos
+            </p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight">
+              Extratos financeiros
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Consulte e acompanhe as movimentações financeiras do seu negócio.
+            </p>
+          </div>
+
+          <button
+            onClick={exportarCSV}
+            disabled={extratosFiltrados.length === 0}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Download size={18} />
+            Exportar extrato
+          </button>
+        </section>
+
+        {/* Erro Global */}
+        {erro && (
+          <div className="rounded-lg bg-red-500/10 p-4 text-sm text-red-600">
+            {erro}
+          </div>
+        )}
+
+        {/* Formulário de Importação OFX */}
+        <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold text-foreground">
+              Importar extrato OFX
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Importe as movimentações diretamente do extrato bancário.
+            </p>
+          </div>
+
+          <form onSubmit={handleImportarOFX} className="flex flex-col gap-4">
+            <div>
+              <label className="mb-2 block text-sm font-medium">
+                Conta bancária
+              </label>
+              <select
+                value={contaSelecionada}
+                onChange={(e) => setContaSelecionada(e.target.value)}
+                disabled={importando}
+                required
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+              >
+                <option value="">Selecione uma conta</option>
+                {contas.map((conta) => (
+                  <option key={conta.id} value={conta.id}>
+                    {conta.accountName || conta.bankName || "Conta bancária"}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-medium">
+                Arquivo OFX
+              </label>
+              <input
+                ref={arquivoInputRef}
+                type="file"
+                accept=".ofx"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file && file.size > 5 * 1024 * 1024) {
+                    setErroImportacao(true);
+                    setMensagemImportacao("O arquivo OFX deve ter no máximo 5 MB.");
+                    setArquivoOFX(null);
+                    e.target.value = "";
+                    return;
+                  }
+                  setErroImportacao(false);
+                  setMensagemImportacao("");
+                  setArquivoOFX(file || null);
+                }}
+                disabled={importando}
+                required
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground file:mr-4 file:rounded-md file:border-0 file:bg-primary/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary hover:file:bg-primary/20"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={importando || !arquivoOFX || !contaSelecionada}
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 w-full sm:w-fit"
+            >
+              {importando ? "Importando..." : "Importar extrato"}
+            </button>
+
+            {mensagemImportacao && (
+              <p className={`text-sm ${erroImportacao ? "text-red-500" : "text-green-600"}`}>
+                {mensagemImportacao}
+              </p>
+            )}
+          </form>
+        </section>
+
+        {/* Indicadores */}
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-muted-foreground">
+                Total de entradas
+              </p>
+              <div className="rounded-lg bg-green-500/10 p-2 text-green-600">
+                <ArrowUpRight size={20} />
+              </div>
+            </div>
+            <h2 className="mt-4 text-2xl font-bold">
+              {formatarMoeda(totais.entradas)}
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Receitas no período selecionado
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-muted-foreground">
+                Total de saídas
+              </p>
+              <div className="rounded-lg bg-red-500/10 p-2 text-red-600">
+                <ArrowDownRight size={20} />
+              </div>
+            </div>
+            <h2 className="mt-4 text-2xl font-bold">
+              {formatarMoeda(totais.saidas)}
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Despesas no período selecionado
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-muted-foreground">
+                Saldo do período
+              </p>
+              <div className="rounded-lg bg-primary/10 p-2 text-primary">
+                <Wallet size={20} />
+              </div>
+            </div>
+            <h2 className="mt-4 text-2xl font-bold">
+              {formatarMoeda(totais.saldo)}
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Entradas menos saídas
+            </p>
+          </div>
+        </section>
 
         {/* Filtros */}
         <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
@@ -393,7 +550,6 @@ export default function Extratos() {
               <div className="divide-y divide-border md:hidden">
                 {extratosFiltrados.map((item) => (
                   <div key={item.id} className="space-y-3 p-5">
-                    {/* ... (Conteúdo mobile) ... */}
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-medium">{item.descricao}</p>

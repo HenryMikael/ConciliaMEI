@@ -160,7 +160,7 @@ export default function SettingsPage({
         localStorage.removeItem("token");
         localStorage.removeItem("name");
         localStorage.removeItem("user");
-        navigate("/auth/login", { replace: true });
+        navigate("/auth/sign-up", { replace: true });
     }
 
     async function handleDeleteAccount(e) {
@@ -181,7 +181,7 @@ export default function SettingsPage({
             localStorage.removeItem("name");
             localStorage.removeItem("user");
 
-            navigate("/auth/login", { replace: true });
+            navigate("/auth/sign-up", { replace: true });
         } catch (err) {
             setFeedback({
                 ok: "",
