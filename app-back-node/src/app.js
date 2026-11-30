@@ -17,7 +17,7 @@ import { errorHandler } from "./middlewares/error.middleware.js";
 const app = express();
 
 const allowedOrigins = (
-    process.env.FRONTEND_URL || "http://localhost:5173"
+    process.env.FRONTEND_URL || "https://conciliamei.netlify.app"
 ).split(',');
 
 // Security and middleware configuration
