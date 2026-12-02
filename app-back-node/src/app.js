@@ -11,13 +11,15 @@ import transactionRoutes from "./routes/transaction.routes.js";
 import chargeRoutes from "./routes/charge.routes.js";
 import chargeTransactionRoutes from "./routes/charge-transaction.routes.js";
 import ofxRoutes from "./routes/ofx.routes.js";
+import categoryRoutes from "./routes/category.routes.js";
+import reconciliationRoutes from "./routes/reconciliation.routes.js";
 
 import { errorHandler } from "./middlewares/error.middleware.js";
 
 const app = express();
 
 const allowedOrigins = (
-    process.env.FRONTEND_URL || "http://localhost:5173"
+    process.env.FRONTEND_URL || "https://conciliamei.netlify.app"
 ).split(',');
 
 // Security and middleware configuration
@@ -40,6 +42,8 @@ app.use("/api/transactions", transactionRoutes);
 app.use("/api/charges", chargeRoutes);
 app.use("/api/charges", chargeTransactionRoutes);
 app.use("/api/ofx", ofxRoutes);
+app.use("/api/categories", categoryRoutes);
+app.use("/api/reconciliation", reconciliationRoutes);
 
 // Global error handler
 app.use(errorHandler);

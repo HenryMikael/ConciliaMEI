@@ -14,7 +14,6 @@ import ForgotPasswordPage from './pages/auth/password-recovery/ForgotPasswordPag
 // Páginas privadas
 import DashboardPage from './pages/dashboard/DashboardPage';
 import Conciliacao from './pages/fiscal/Conciliacao';
-import Pagamentos from './pages/fiscal/Pagamentos';
 import Extratos from './pages/fiscal/Extratos';
 import Settings from './pages/settings/SettingsPage';
 
@@ -38,7 +37,6 @@ function App() {
                     <Route element={<Navbar />}>
                         <Route path="/dashboard" element={<DashboardPage />} />
                         <Route path="/conciliacao" element={<Conciliacao />} />
-                        <Route path="/pagamentos" element={<Pagamentos />} />
                         <Route path="/extratos" element={<Extratos />} />
                         <Route path="/settings" element={<Settings />} />
                         

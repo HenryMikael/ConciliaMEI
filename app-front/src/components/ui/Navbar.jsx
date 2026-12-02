@@ -12,7 +12,6 @@ import {
 const links = [
   { label: "Início", href: "/dashboard" },
   { label: "Conciliação", href: "/conciliacao" },
-  { label: "Pagamentos", href: "/pagamentos" },
   { label: "Extratos", href: "/extratos" },
 ];
 
@@ -80,7 +79,7 @@ export default function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-50 w-full border-b border-border bg-background/90 backdrop-blur-md">
-        <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <nav className="mx-auto grid h-16 max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-4 sm:px-6 lg:px-8">
 
           {/* Logo */}
           <Link
@@ -128,7 +127,7 @@ export default function Navbar() {
           </div>
 
           {/* Ações */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-self-end gap-2">
 
             {/* Tema */}
             <button

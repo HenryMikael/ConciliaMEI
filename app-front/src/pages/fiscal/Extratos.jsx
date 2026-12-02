@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getTransactions } from "../../api/transactionApi";
+import {
+  getTransactions,
+  updateTransactionCategory,
+} from "../../api/transactionApi";
 import { getBankAccounts } from "../../api/bankAccountApi";
 import { importOFX } from "../../api/ofxApi";
+import { getCategories } from "../../api/categoryApi";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -20,12 +24,151 @@ const formatarMoeda = (valor) =>
 
 const formatarData = (data) => {
   if (!data) return "—";
-
   return new Date(`${data}T12:00:00`).toLocaleDateString("pt-BR");
 };
 
+function mapearTransacoes(listaTransacoes, contas) {
+  const nomesContas = new Map(
+    contas.map((conta) => [
+      conta.id,
+      conta.accountName || conta.bankName || "Conta bancária",
+    ])
+  );
+
+  return listaTransacoes.map((item) => ({
+    id: item.id,
+    descricao: item.description,
+    tipo: item.type === "income" ? "receita" : "despesa",
+    categoria: item.categoryName || "",
+    categoryId: item.categoryId || "",
+    conta: nomesContas.get(item.bankAccountId) || "Sem conta",
+    data: item.transactionDate?.slice(0, 10),
+    valor: Number(item.amount),
+    status: item.status || "Registrada",
+  }));
+}
+
+function obterDatasPeriodo(periodo) {
+  const hoje = new Date();
+  const inicio = new Date(hoje);
+  const fim = new Date(hoje);
+
+  switch (periodo) {
+    case "hoje":
+      break;
+
+    case "7dias":
+      inicio.setDate(hoje.getDate() - 6);
+      break;
+
+    case "mes":
+      inicio.setDate(1);
+      break;
+
+    case "anterior":
+      inicio.setDate(1);
+      inicio.setMonth(hoje.getMonth() - 1);
+
+      fim.setDate(0);
+      break;
+
+    default:
+      return {};
+  }
+
+  const formatar = (data) => {
+    const ano = data.getFullYear();
+    const mes = String(data.getMonth() + 1).padStart(2, "0");
+    const dia = String(data.getDate()).padStart(2, "0");
+
+    return `${ano}-${mes}-${dia}`;
+  };
+
+  return {
+    startDate: formatar(inicio),
+    endDate: formatar(fim),
+  };
+}
+
+function ExtratosSkeleton() {
+  return (
+    <main className="min-h-screen bg-background px-4 py-8 sm:px-6 lg:px-10">
+      <div className="mx-auto max-w-7xl space-y-8 animate-pulse">
+
+        {/* Cabeçalho */}
+        <section className="flex items-center justify-between">
+          <div className="space-y-3">
+            <div className="h-4 w-32 rounded bg-muted" />
+            <div className="h-8 w-64 rounded bg-muted" />
+            <div className="h-4 w-80 max-w-full rounded bg-muted" />
+          </div>
+
+          <div className="h-11 w-40 rounded-lg bg-muted" />
+        </section>
+
+        {/* Importação OFX */}
+        <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+          <div className="h-6 w-40 rounded bg-muted" />
+          <div className="h-4 w-72 max-w-full rounded bg-muted" />
+          <div className="h-10 w-full rounded-lg bg-muted" />
+          <div className="h-10 w-full rounded-lg bg-muted" />
+          <div className="h-10 w-36 rounded-lg bg-muted" />
+        </section>
+
+        {/* Indicadores */}
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {[1, 2, 3].map((item) => (
+            <div
+              key={item}
+              className="rounded-xl border border-border bg-card p-5 space-y-4"
+            >
+              <div className="h-4 w-32 rounded bg-muted" />
+              <div className="h-8 w-40 rounded bg-muted" />
+              <div className="h-3 w-48 max-w-full rounded bg-muted" />
+            </div>
+          ))}
+        </section>
+
+        {/* Filtros */}
+        <section className="rounded-xl border border-border bg-card p-5 space-y-5">
+          <div className="h-5 w-40 rounded bg-muted" />
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[1, 2, 3].map((item) => (
+              <div key={item} className="h-11 rounded-lg bg-muted" />
+            ))}
+          </div>
+        </section>
+
+        {/* Histórico */}
+        <section className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="border-b border-border p-5 space-y-3">
+            <div className="h-5 w-44 rounded bg-muted" />
+            <div className="h-4 w-56 rounded bg-muted" />
+          </div>
+
+          <div className="space-y-5 p-5">
+            {[1, 2, 3, 4, 5].map((item) => (
+              <div key={item} className="flex items-center gap-4">
+                <div className="h-10 w-10 rounded-full bg-muted" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-1/3 rounded bg-muted" />
+                  <div className="h-3 w-1/5 rounded bg-muted" />
+                </div>
+                <div className="h-5 w-24 rounded bg-muted" />
+              </div>
+            ))}
+          </div>
+        </section>
+
+      </div>
+    </main>
+  );
+}
+
 export default function Extratos() {
   const [busca, setBusca] = useState("");
+  const [buscaDebounced, setBuscaDebounced] = useState("");
   const [tipo, setTipo] = useState("todos");
   const [periodo, setPeriodo] = useState("todos");
 
@@ -46,6 +189,13 @@ export default function Extratos() {
   const [pagina, setPagina] = useState(1);
   const [totalPaginas, setTotalPaginas] = useState(1);
   const [totalMovimentacoes, setTotalMovimentacoes] = useState(0);
+  const [categorias, setCategorias] = useState([]);
+
+  const [atualizarLista, setAtualizarLista] = useState(0);
+  const [categoriasAtualizando, setCategoriasAtualizando] = useState([]);
+  const [exportando, setExportando] = useState(false);
+  const [erroCategoria, setErroCategoria] = useState("");
+  const [erroExportacao, setErroExportacao] = useState("");
 
   const LIMITE_POR_PAGINA = 20;
 
@@ -55,42 +205,27 @@ export default function Extratos() {
         setCarregando(true);
         setErro("");
 
-        const [transacoesResponse, contasResponse] = await Promise.all([
-          // Passando os parâmetros de paginação e filtros para a API
-          getTransactions({
-            page: pagina,
-            limit: LIMITE_POR_PAGINA,
-            // Se sua API suportar esses filtros, descomente abaixo:
-            // search: busca,
-            // type: tipo !== "todos" ? tipo : undefined,
-            // period: periodo !== "todos" ? periodo : undefined,
-          }),
-          getBankAccounts(),
-        ]);
+        const [transacoesResponse, contasResponse, categoriasResponse] =
+          await Promise.all([
+            getTransactions({
+              page: pagina,
+              limit: LIMITE_POR_PAGINA,
+              type: tipo === "todos" ? "" : tipo,
+              search: buscaDebounced || undefined,
+              ...obterDatasPeriodo(periodo),
+            }),
+            getBankAccounts(),
+            getCategories(),
+          ]);
 
         const listaContas = contasResponse?.data || [];
         setContas(listaContas);
-
-        const nomesContas = new Map(
-          listaContas.map((conta) => [
-            conta.id,
-            conta.accountName || conta.bankName || "Conta bancária",
-          ])
-        );
+        setCategorias(categoriasResponse?.data || []);
 
         const listaTransacoes = transacoesResponse?.data?.items || [];
 
         setMovimentacoes(
-          listaTransacoes.map((item) => ({
-            id: item.id,
-            descricao: item.description,
-            tipo: item.type === "income" ? "receita" : "despesa",
-            categoria: item.category || "",
-            conta: nomesContas.get(item.bankAccountId) || "Sem conta",
-            data: item.transactionDate?.slice(0, 10),
-            valor: Number(item.amount),
-            status: item.status || "Registrada",
-          }))
+          mapearTransacoes(listaTransacoes, listaContas)
         );
 
         // Atualização da paginação recebida do backend
@@ -108,7 +243,16 @@ export default function Extratos() {
 
     carregarDados();
     // O useEffect agora roda sempre que a página ou os filtros mudarem
-  }, [pagina, busca, tipo, periodo]);
+  }, [pagina, buscaDebounced, tipo, periodo, atualizarLista]);
+
+  // Debounce da busca: atualiza buscaDebounced 400ms após o usuário parar de digitar
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setBuscaDebounced(busca);
+    }, 400);
+
+    return () => clearTimeout(timeout);
+  }, [busca]);
 
   // Função para resetar a página para 1 quando um filtro mudar
   const handleFiltroChange = (setter) => (e) => {
@@ -134,7 +278,7 @@ export default function Extratos() {
       const resultado = response.data;
 
       setMensagemImportacao(
-        `Importação concluída! ${resultado.imported} movimentações importadas e ${resultado.duplicates} duplicadas ignoradas.`
+        `Importação concluída! ${resultado.imported ?? 0} movimentações importadas e ${resultado.duplicates ?? 0} duplicadas ignoradas.`
       );
 
       setArquivoOFX(null);
@@ -144,35 +288,10 @@ export default function Extratos() {
       }
 
       // Recarrega a primeira página para mostrar os novos dados
+      // Atualiza a lista mantendo os filtros ativos
       setPagina(1);
+      setAtualizarLista((anterior) => anterior + 1);
 
-      // Se já estiver na página 1, força o recarregamento manual
-      if (pagina === 1) {
-        const transacoesResponse = await getTransactions({ page: 1, limit: LIMITE_POR_PAGINA });
-        const listaTransacoes = transacoesResponse?.data?.items || [];
-        const nomesContas = new Map(
-          contas.map((conta) => [conta.id, conta.accountName || conta.bankName || "Conta bancária"])
-        );
-
-        setMovimentacoes(
-          listaTransacoes.map((item) => ({
-            id: item.id,
-            descricao: item.description,
-            tipo: item.type === "income" ? "receita" : "despesa",
-            categoria: item.category || "",
-            conta: nomesContas.get(item.bankAccountId) || "Sem conta",
-            data: item.transactionDate?.slice(0, 10),
-            valor: Number(item.amount),
-            status: item.status || "Registrada",
-          }))
-        );
-
-        const paginacao = transacoesResponse.data.pagination;
-        if (paginacao) {
-          setTotalPaginas(paginacao.totalPages);
-          setTotalMovimentacoes(paginacao.total);
-        }
-      }
     } catch (error) {
       setErroImportacao(true);
       setMensagemImportacao(error.message || "Erro ao importar arquivo OFX.");
@@ -181,6 +300,44 @@ export default function Extratos() {
     }
   }
 
+  async function handleCategoriaChange(transactionId, categoryId) {
+
+    if (categoriasAtualizando.includes(transactionId)) return;
+
+    setCategoriasAtualizando((anterior) => [
+      ...anterior,
+      transactionId,
+    ]);
+
+    setErroCategoria("");
+
+    try {
+      await updateTransactionCategory(
+        transactionId,
+        categoryId || null
+      );
+
+      setMovimentacoes((anteriores) =>
+        anteriores.map((item) =>
+          item.id === transactionId
+            ? {
+              ...item,
+              categoryId: categoryId || "",
+              categoria:
+                categorias.find((cat) => cat.id === categoryId)?.name || "",
+            }
+            : item
+        )
+      );
+    } catch (error) {
+      console.error("Erro ao atualizar categoria:", error);
+      setErroCategoria("Não foi possível atualizar a categoria.");
+    } finally {
+      setCategoriasAtualizando((anterior) =>
+        anterior.filter((id) => id !== transactionId)
+      );
+    }
+  }
   // Extratos filtrados agora é apenas a lista que veio da API.
   // Os filtros devem ser feitos no backend (ou removidos daqui se a API não suportar).
   const extratosFiltrados = movimentacoes;
@@ -201,62 +358,105 @@ export default function Extratos() {
     };
   }, [extratosFiltrados]);
 
-  function exportarCSV() {
+  async function exportarCSV() {
+    let paginaComErro = 1;
     if (extratosFiltrados.length === 0) return;
 
-    const cabecalho = [
-      "Descricao",
-      "Tipo",
-      "Categoria",
-      "Conta",
-      "Data",
-      "Valor",
-      "Status",
-    ];
+    setErroExportacao("");
 
-    const linhas = extratosFiltrados.map((item) => [
-      item.descricao,
-      item.tipo,
-      item.categoria,
-      item.conta,
-      item.data,
-      item.valor,
-      item.status,
-    ]);
+    try {
+      setExportando(true);
+      setErroExportacao("");
 
-    const conteudo = [cabecalho, ...linhas]
-      .map((linha) =>
-        linha.map((valor) => `"${String(valor ?? "").replaceAll('"', '""')}"`).join(";")
-      )
-      .join("\n");
+      const primeiraResposta = await getTransactions({
+        page: 1,
+        limit: 100,
+        type: tipo === "todos" ? "" : tipo,
+        search: buscaDebounced || undefined,
+        ...obterDatasPeriodo(periodo),
+      });
 
-    const arquivo = new Blob(["\uFEFF" + conteudo], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(arquivo);
-    const link = document.createElement("a");
+      const todasTransacoes = [
+        ...(primeiraResposta?.data?.items || []),
+      ];
 
-    link.href = url;
-    link.download = "extratos-conciliamei.csv";
-    link.click();
+      const totalPaginasExportacao =
+        primeiraResposta?.data?.pagination?.totalPages || 1;
 
-    URL.revokeObjectURL(url);
+      for (let paginaAtual = 2; paginaAtual <= totalPaginasExportacao; paginaAtual++) {
+        paginaComErro = paginaAtual;
+        const resposta = await getTransactions({
+          page: paginaAtual,
+          limit: 100,
+          type: tipo === "todos" ? "" : tipo,
+          search: buscaDebounced || undefined,
+          ...obterDatasPeriodo(periodo),
+        });
+
+        todasTransacoes.push(...(resposta?.data?.items || []));
+      }
+
+      const transacoesParaExportar = mapearTransacoes(todasTransacoes, contas);
+
+      const cabecalho = [
+        "Descricao",
+        "Tipo",
+        "Categoria",
+        "Conta",
+        "Data",
+        "Valor",
+        "Status",
+      ];
+
+      const linhas = transacoesParaExportar.map((item) => [
+        item.descricao,
+        item.tipo,
+        item.categoria,
+        item.conta,
+        item.data,
+        item.valor,
+        item.status,
+      ]);
+
+      const conteudo = [cabecalho, ...linhas]
+        .map((linha) =>
+          linha.map((valor) => `"${String(valor ?? "").replaceAll('"', '""')}"`).join(";")
+        )
+        .join("\n");
+
+      const arquivo = new Blob(["\uFEFF" + conteudo], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(arquivo);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "extratos-conciliamei.csv";
+      link.click();
+
+      URL.revokeObjectURL(url);
+
+    } catch (error) {
+      console.error("Erro ao exportar CSV:", error);
+      setErroExportacao(
+        `Não foi possível exportar o extrato. Falha ao carregar a página ${paginaComErro}.`
+      );
+    } finally {
+      setExportando(false);
+    }
   }
 
   const limparFiltros = () => {
     setBusca("");
+    setBuscaDebounced("");
     setTipo("todos");
     setPeriodo("todos");
     setPagina(1);
   };
 
   if (carregando && movimentacoes.length === 0) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <p>Carregando movimentações...</p>
-      </main>
-    );
+    return <ExtratosSkeleton />;
   }
 
-    return (
+  return (
     <main className="min-h-screen bg-background text-foreground px-4 py-8 sm:px-6 lg:px-10">
       <div className="mx-auto max-w-7xl space-y-8">
 
@@ -274,14 +474,22 @@ export default function Extratos() {
             </p>
           </div>
 
-          <button
-            onClick={exportarCSV}
-            disabled={extratosFiltrados.length === 0}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Download size={18} />
-            Exportar extrato
-          </button>
+          <div className="flex flex-col items-start sm:items-end">
+            <button
+              onClick={exportarCSV}
+              disabled={exportando || carregando || extratosFiltrados.length === 0}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Download size={18} />
+              {exportando ? "Exportando..." : "Exportar extrato"}
+            </button>
+
+            {erroExportacao && (
+              <p className="text-sm text-destructive" role="alert">
+                {erroExportacao}
+              </p>
+            )}
+          </div>
         </section>
 
         {/* Erro Global */}
@@ -330,7 +538,7 @@ export default function Extratos() {
               <input
                 ref={arquivoInputRef}
                 type="file"
-                accept=".ofx"
+                accept=".ofx,.OFX"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file && file.size > 5 * 1024 * 1024) {
@@ -433,7 +641,8 @@ export default function Extratos() {
             {(busca || tipo !== "todos" || periodo !== "todos") && (
               <button
                 onClick={limparFiltros}
-                className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                disabled={carregando || exportando}
+                className="inline-flex items-center gap-1 text-sm text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <X size={15} />
                 Limpar filtros
@@ -452,6 +661,7 @@ export default function Extratos() {
                 value={busca}
                 onChange={handleFiltroChange(setBusca)}
                 placeholder="Buscar movimentação..."
+                disabled={carregando || exportando}
                 className="w-full rounded-lg border border-border bg-background py-3 pl-10 pr-4 text-sm outline-none transition focus:border-primary"
               />
             </div>
@@ -459,6 +669,7 @@ export default function Extratos() {
             <select
               value={tipo}
               onChange={handleFiltroChange(setTipo)}
+              disabled={carregando || exportando}
               className="rounded-lg border border-border bg-background px-4 py-3 text-sm outline-none focus:border-primary"
             >
               <option value="todos">Todos os tipos</option>
@@ -469,6 +680,7 @@ export default function Extratos() {
             <select
               value={periodo}
               onChange={handleFiltroChange(setPeriodo)}
+              disabled={carregando || exportando}
               className="rounded-lg border border-border bg-background px-4 py-3 text-sm outline-none focus:border-primary"
             >
               <option value="todos">Todo o período</option>
@@ -483,7 +695,15 @@ export default function Extratos() {
         {/* Tabela */}
         <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
           <div className="border-b border-border px-5 py-4">
-            <h2 className="font-semibold">Histórico financeiro</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="font-semibold">Histórico financeiro</h2>
+
+              {erroCategoria && (
+                <p className="text-sm text-destructive" role="alert">
+                  {erroCategoria}
+                </p>
+              )}
+            </div>
             <p className="mt-1 text-sm text-muted-foreground">
               {totalMovimentacoes} movimentação(ões) encontrada(s)
             </p>
@@ -521,12 +741,34 @@ export default function Extratos() {
                     {extratosFiltrados.map((item) => (
                       <tr key={item.id} className="transition hover:bg-muted/30">
                         <td className="px-5 py-4 font-medium">{item.descricao}</td>
-                        <td className="px-5 py-4 text-muted-foreground">{item.categoria || "—"}</td>
+                        <td className="px-5 py-4">
+                          <select
+                            value={item.categoryId || ""}
+                            onChange={(e) =>
+                              handleCategoriaChange(item.id, e.target.value)
+                            }
+                            disabled={categoriasAtualizando.includes(item.id)}
+                            className="bg-transparent text-sm text-muted-foreground outline-none cursor-pointer"
+                          >
+                            <option value="">Sem categoria</option>
+
+                            {categorias
+                              .filter((categoria) =>
+                                categoria.type ===
+                                (item.tipo === "receita" ? "income" : "expense")
+                              )
+                              .map((categoria) => (
+                                <option key={categoria.id} value={categoria.id}>
+                                  {categoria.name}
+                                </option>
+                              ))}
+                          </select>
+                        </td>
                         <td className="px-5 py-4 text-muted-foreground">{item.conta || "—"}</td>
                         <td className="px-5 py-4 text-muted-foreground">{formatarData(item.data)}</td>
                         <td className="px-5 py-4">
                           <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
-                            {item.status || "Sem status"}
+                            {item.status}
                           </span>
                         </td>
                         <td
@@ -554,7 +796,27 @@ export default function Extratos() {
                       <div>
                         <p className="font-medium">{item.descricao}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {item.categoria || "Sem categoria"} · {formatarData(item.data)}
+                          <select
+                            value={item.categoryId || ""}
+                            onChange={(e) =>
+                              handleCategoriaChange(item.id, e.target.value)
+                            }
+                            disabled={categoriasAtualizando.includes(item.id)}
+                            className="bg-transparent text-sm text-muted-foreground outline-none cursor-pointer"
+                          >
+                            <option value="">Sem categoria</option>
+
+                            {categorias
+                              .filter((categoria) =>
+                                categoria.type ===
+                                (item.tipo === "receita" ? "income" : "expense")
+                              )
+                              .map((categoria) => (
+                                <option key={categoria.id} value={categoria.id}>
+                                  {categoria.name}
+                                </option>
+                              ))}
+                          </select> ·  {formatarData(item.data)}
                         </p>
                       </div>
                       <span
@@ -571,7 +833,7 @@ export default function Extratos() {
                     </div>
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <span>{item.conta || "Sem conta"}</span>
-                      <span>{item.status || "Sem status"}</span>
+                      <span>{item.status}</span>
                     </div>
                   </div>
                 ))}
@@ -584,7 +846,7 @@ export default function Extratos() {
             <div className="flex items-center justify-between border-t border-border px-5 py-4">
               <button
                 onClick={() => setPagina((p) => Math.max(1, p - 1))}
-                disabled={pagina === 1}
+                disabled={carregando || exportando || pagina === 1}
                 className="rounded-lg border border-border px-4 py-2 text-sm font-medium transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Anterior
@@ -594,7 +856,7 @@ export default function Extratos() {
               </span>
               <button
                 onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}
-                disabled={pagina === totalPaginas}
+                disabled={carregando || exportando || pagina === totalPaginas}
                 className="rounded-lg border border-border px-4 py-2 text-sm font-medium transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Próxima

@@ -14,15 +14,11 @@ export const createTransactionSchema = z.object({
 
 export const listTransactionsSchema = z.object({
     bankAccountId: z.string().uuid().optional(),
-
     type: z.enum(["income", "expense"]).optional(),
-
+    search: z.string().trim().max(255).optional(),
     startDate: z.iso.date().optional(),
-
     endDate: z.iso.date().optional(),
-
     page: z.coerce.number().int().min(1).default(1),
-
     limit: z.coerce.number().int().min(1).max(100).default(20),
 }).refine(
     (data) => {
@@ -37,3 +33,7 @@ export const listTransactionsSchema = z.object({
         path: ["endDate"],
     }
 );
+
+export const updateTransactionCategorySchema = z.object({
+    categoryId: z.string().uuid().nullable(),
+});

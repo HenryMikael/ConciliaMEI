@@ -1,6 +1,7 @@
 import {
     createTransaction,
     listTransactions,
+    updateTransactionCategory,
 } from "../services/transaction.service.js";
 
 export async function create(req, res, next) {
@@ -29,6 +30,25 @@ export async function list(req, res, next) {
         return res.status(200).json({
             status: "success",
             data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function updateCategory(req, res, next) {
+    try {
+        const { categoryId } = req.body;
+
+        const transaction = await updateTransactionCategory(
+            req.user.id,
+            req.params.id,
+            categoryId
+        );
+
+        return res.status(200).json({
+            status: "success",
+            data: transaction,
         });
     } catch (error) {
         next(error);

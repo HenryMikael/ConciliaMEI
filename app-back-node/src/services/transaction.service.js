@@ -60,6 +60,14 @@ export async function listTransactions(userId, filters) {
     const conditions = ["t.user_id = $1"];
     const params = [userId];
 
+    if (filters.search) {
+        params.push(`%${filters.search}%`);
+        conditions.push(
+            `(t.description ILIKE $${params.length}
+          OR t.counterparty_name ILIKE $${params.length})`
+        );
+    }
+
     if (filters.bankAccountId) {
         params.push(filters.bankAccountId);
         conditions.push(`t.bank_account_id = $${params.length}`);
@@ -117,12 +125,17 @@ export async function listTransactions(userId, filters) {
             t.counterparty_tax_id AS "counterpartyTaxId",
             t.reference_code AS "referenceCode",
             t.transaction_date AS "transactionDate",
-            t.created_at AS "createdAt"
-         FROM transactions t
-         WHERE ${whereClause}
-         ORDER BY t.transaction_date DESC
-         LIMIT $${params.length + 1}
-         OFFSET $${params.length + 2}`,
+            t.created_at AS "createdAt",
+            t.category_id AS "categoryId",
+            c.name AS "categoryName"
+        FROM transactions t
+        LEFT JOIN categories c
+            ON c.id = t.category_id
+            AND c.user_id = t.user_id
+        WHERE ${whereClause}
+        ORDER BY t.transaction_date DESC
+        LIMIT $${params.length + 1}
+        OFFSET $${params.length + 2}`,
         [...params, limit, offset],
     );
 
@@ -135,4 +148,52 @@ export async function listTransactions(userId, filters) {
             totalPages: Math.ceil(total / limit),
         },
     };
+}
+
+export async function updateTransactionCategory(userId, transactionId, categoryId) {
+    // Verifica se a transação pertence ao usuário
+    const { rows: transactionRows } = await pool.query(
+        `SELECT id, type
+         FROM transactions
+         WHERE id = $1 AND user_id = $2`,
+        [transactionId, userId]
+    );
+
+    if (transactionRows.length === 0) {
+        const error = new Error("Transaction not found.");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const transaction = transactionRows[0];
+
+    // Verifica se a categoria pertence ao usuário e tem o mesmo tipo
+    if (categoryId !== null) {
+        const { rows: categoryRows } = await pool.query(
+            `SELECT id
+             FROM categories
+             WHERE id = $1
+               AND user_id = $2
+               AND type = $3`,
+            [categoryId, userId, transaction.type]
+        );
+
+        if (categoryRows.length === 0) {
+            const error = new Error(
+                "Category not found or does not match transaction type."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    const { rows } = await pool.query(
+        `UPDATE transactions
+         SET category_id = $1
+         WHERE id = $2 AND user_id = $3
+         RETURNING id, category_id AS "categoryId"`,
+        [categoryId, transactionId, userId]
+    );
+
+    return rows[0];
 }
