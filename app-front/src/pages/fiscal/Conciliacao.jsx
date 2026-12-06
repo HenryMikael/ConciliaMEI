@@ -19,76 +19,6 @@ import {
 import { getBankAccounts } from "@/api/bankAccountApi";
 import { createTransaction } from "@/api/transactionApi";
 
-const suggestions = [
-  {
-    id: "manual-1",
-    confidence: 96,
-    reason: ["Mesmo valor", "1 dia de diferença", "Mesma conta"],
-    manual: {
-      label: "Registro manual",
-      description: "Almoço com cliente",
-      date: "18/11/2026",
-      account: "Nubank PJ",
-      category: "Alimentação",
-      amount: "R$ 150,00",
-      type: "expense",
-    },
-    bank: {
-      label: "Extrato bancário",
-      description: "Restaurante Sabor Caia",
-      date: "19/11/2026",
-      account: "Nubank PJ",
-      amount: "R$ 150,00",
-      type: "expense",
-    },
-  },
-  {
-    id: "manual-2",
-    confidence: 91,
-    reason: ["Mesmo valor", "2 dias de diferença", "Descrição semelhante"],
-    manual: {
-      label: "Registro manual",
-      description: "Serviço de design — Studio Lume",
-      date: "10/11/2026",
-      account: "Nubank PJ",
-      category: "Prestação de serviços",
-      amount: "R$ 1.200,00",
-      type: "income",
-    },
-    bank: {
-      label: "Extrato bancário",
-      description: "PIX recebido Studio Lume Ltda",
-      date: "12/11/2026",
-      account: "Nubank PJ",
-      amount: "R$ 1.200,00",
-      type: "income",
-    },
-  },
-  {
-    id: "manual-3",
-    confidence: 58,
-    reason: ["Valor diferente", "2 dias de diferença", "Mesma conta"],
-    warning: "Os valores são diferentes (R$ 10,00 a mais no extrato). Confirme só se for o mesmo evento financeiro.",
-    manual: {
-      label: "Registro manual",
-      description: "Internet escritório",
-      date: "05/11/2026",
-      account: "Itaú Corrente",
-      category: "Serviços",
-      amount: "R$ 119,90",
-      type: "expense",
-    },
-    bank: {
-      label: "Extrato bancário",
-      description: "DEB AUTOM VIVO FIBRA",
-      date: "07/11/2026",
-      account: "Itaú Corrente",
-      amount: "R$ 129,90",
-      type: "expense",
-    },
-  },
-];
-
 const surface = "rounded-xl border border-border bg-card shadow-xs";
 
 function SummaryCard({ label, value, detail }) {
@@ -166,22 +96,6 @@ function ConfidenceIndicator({ confidence }) {
   );
 }
 
-function ActionButton({ children, primary = false }) {
-  return (
-    <button
-      className={cn(
-        "inline-flex min-h-9 items-center justify-center gap-[0.35rem] rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground disabled:cursor-not-allowed max-[520px]:flex-1 max-[520px]:px-2 max-[520px]:text-[0.6875rem]",
-        primary && "border-primary bg-primary text-primary-foreground",
-      )}
-      type="button"
-      title="Ação disponível após integração com os dados da aplicação"
-      disabled
-    >
-      {children}
-    </button>
-  );
-}
-
 function SuggestionCard({ suggestion, onConfirm, confirmando }) {
   return (
     <article className={cn(surface, "p-4")}>
@@ -218,10 +132,6 @@ function SuggestionCard({ suggestion, onConfirm, confirmando }) {
       )}
 
       <div className="mt-3 flex items-center justify-end gap-2 max-[520px]:items-stretch">
-        <ActionButton>
-          <X size={14} aria-hidden="true" />
-          Rejeitar
-        </ActionButton>
         <button
           className="inline-flex min-h-9 items-center justify-center gap-[0.35rem] rounded-lg border border-primary bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60 max-[520px]:flex-1 max-[520px]:px-2 max-[520px]:text-[0.6875rem]"
           type="button"
@@ -300,6 +210,8 @@ function Conciliacao() {
   });
   const [salvandoLancamento, setSalvandoLancamento] = useState(false);
   const [vinculandoMovimentacao, setVinculandoMovimentacao] = useState(null);
+  const [lancamentoSelecionadoId, setLancamentoSelecionadoId] = useState("");
+  const [confirmandoVinculo, setConfirmandoVinculo] = useState(false);
 
   const tabs = [
     {
@@ -366,6 +278,29 @@ function Conciliacao() {
       );
     } finally {
       setConfirmandoId(null);
+    }
+  }
+
+  async function handleVincularLancamento() {
+    if (!vinculandoMovimentacao || !lancamentoSelecionadoId || confirmandoVinculo) return;
+
+    try {
+      setConfirmandoVinculo(true);
+      setErro("");
+
+      await confirmReconciliation(
+        lancamentoSelecionadoId,
+        vinculandoMovimentacao.id
+      );
+
+      setVinculandoMovimentacao(null);
+      setLancamentoSelecionadoId("");
+      await carregarDados();
+    } catch (error) {
+      console.error("Erro ao vincular lançamento:", error);
+      setErro(error.message || "Não foi possível vincular os lançamentos.");
+    } finally {
+      setConfirmandoVinculo(false);
     }
   }
 
@@ -504,12 +439,24 @@ function Conciliacao() {
     }));
 
   const lancamentosDisponiveis = vinculandoMovimentacao
-    ? dadosNaoConciliados.filter(
-      (item) =>
-        !item.externalId &&
-        item.bankAccountId === vinculandoMovimentacao.bankAccountId &&
-        item.type === vinculandoMovimentacao.type
-    )
+    ? dadosNaoConciliados.filter((item) => {
+      if (
+        item.externalId ||
+        item.bankAccountId !== vinculandoMovimentacao.bankAccountId ||
+        item.type !== vinculandoMovimentacao.type
+      ) {
+        return false;
+      }
+
+      const diferencaValor = Math.abs(
+        Number(item.amount) - Number(vinculandoMovimentacao.amountOriginal)
+      );
+      const dataManual = new Date(item.transactionDate).getTime();
+      const dataBanco = new Date(vinculandoMovimentacao.transactionDate).getTime();
+      const diferencaDias = Math.abs(dataManual - dataBanco) / (1000 * 60 * 60 * 24);
+
+      return diferencaValor <= 0.01 && diferencaDias <= 3;
+    })
     : [];
 
   if (carregando) {
@@ -844,13 +791,14 @@ function Conciliacao() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-sm font-medium">
-                    Valor
+                    Valor (do extrato)
                   </label>
                   <input
                     type="number"
                     min="0.01"
                     step="0.01"
                     value={dadosNovoLancamento.amount}
+                    readOnly
                     onChange={(e) =>
                       setDadosNovoLancamento((anterior) => ({
                         ...anterior,
@@ -863,10 +811,11 @@ function Conciliacao() {
 
                 <div>
                   <label className="mb-1 block text-sm font-medium">
-                    Tipo
+                    Tipo (do extrato)
                   </label>
                   <select
                     value={dadosNovoLancamento.type}
+                    disabled
                     onChange={(e) =>
                       setDadosNovoLancamento((anterior) => ({
                         ...anterior,
@@ -883,11 +832,12 @@ function Conciliacao() {
 
               <div>
                 <label className="mb-1 block text-sm font-medium">
-                  Data
+                  Data (do extrato)
                 </label>
                 <input
                   type="date"
                   value={dadosNovoLancamento.transactionDate.slice(0, 10)}
+                  disabled
                   onChange={(e) =>
                     setDadosNovoLancamento((anterior) => ({
                       ...anterior,
@@ -900,16 +850,7 @@ function Conciliacao() {
                 />
               </div>
             </div>
-            <div className={cn(surface, "w-full max-w-lg rounded-xl p-6 shadow-xl")}>
-
-              {/* Título e botão de fechar */}
-
-              <div className="mt-4 space-y-4">
-                {/* Campos do formulário */}
-              </div>
-
-              {/* COLOQUE O NOVO BLOCO AQUI */}
-              <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setMovimentacaoSelecionada(null)}
@@ -932,23 +873,32 @@ function Conciliacao() {
                   {salvandoLancamento ? "Salvando..." : "Salvar e conciliar"}
                 </button>
               </div>
-
-            </div>
           </div>
         </div>
       )}
       {vinculandoMovimentacao && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !confirmandoVinculo) {
+              setVinculandoMovimentacao(null);
+              setLancamentoSelecionadoId("");
+            }
+          }}
+        >
           <div className={cn(surface, "w-full max-w-lg rounded-xl p-6 shadow-xl")}>
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">
                 Vincular lançamento existente
               </h2>
-
               <button
                 type="button"
-                onClick={() => setVinculandoMovimentacao(null)}
-                className="text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setVinculandoMovimentacao(null);
+                  setLancamentoSelecionadoId("");
+                }}
+                disabled={confirmandoVinculo}
+                className="text-muted-foreground hover:text-foreground disabled:opacity-50"
                 aria-label="Fechar modal"
               >
                 <X size={20} />
@@ -956,55 +906,95 @@ function Conciliacao() {
             </div>
 
             <p className="mb-4 text-sm text-muted-foreground">
-              Selecione o lançamento manual correspondente à movimentação bancária.
+              Escolha o registro manual que corresponde a esta movimentação.
+              Só são exibidos lançamentos da mesma conta e tipo, com valor e data
+              dentro dos critérios aceitos pela conciliação.
             </p>
 
             <div className="rounded-lg bg-muted p-3">
-              <p className="text-sm font-medium">
-                {vinculandoMovimentacao.description}
-              </p>
+              <p className="text-sm font-medium">{vinculandoMovimentacao.description}</p>
               <p className="text-xs text-muted-foreground">
                 {vinculandoMovimentacao.date} · {vinculandoMovimentacao.amount}
               </p>
             </div>
-            <div className="mt-4 space-y-3">
-              <h3 className="text-sm font-semibold">
-                Lançamentos disponíveis
-              </h3>
+
+            <div className="mt-4 max-h-72 space-y-2 overflow-y-auto">
+              <h3 className="text-sm font-semibold">Lançamentos compatíveis</h3>
 
               {lancamentosDisponiveis.length > 0 ? (
-                lancamentosDisponiveis.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-lg border border-border p-3"
-                  >
-                    <p className="text-sm font-medium">
-                      {item.description || "Sem descrição"}
-                    </p>
+                lancamentosDisponiveis.map((item) => {
+                  const selecionado = lancamentoSelecionadoId === item.id;
 
-                    <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                      <span>
-                        {new Date(item.transactionDate).toLocaleDateString("pt-BR")}
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setLancamentoSelecionadoId(item.id)}
+                      aria-pressed={selecionado}
+                      className={cn(
+                        "w-full rounded-lg border p-3 text-left transition",
+                        selecionado
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:bg-muted"
+                      )}
+                    >
+                      <span className="flex items-start justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">
+                            {item.description || "Sem descrição"}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {new Date(item.transactionDate).toLocaleDateString("pt-BR")}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-sm font-semibold">
+                          {Number(item.amount).toLocaleString("pt-BR", {
+                            style: "currency",
+                            currency: "BRL",
+                          })}
+                        </span>
                       </span>
-
-                      <span>
-                        {Number(item.amount).toLocaleString("pt-BR", {
-                          style: "currency",
-                          currency: "BRL",
-                        })}
-                      </span>
-                    </div>
-                  </div>
-                ))
+                      {selecionado && (
+                        <span className="mt-2 flex items-center gap-1 text-xs font-medium text-primary">
+                          <Check size={14} /> Selecionado
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
               ) : (
                 <p className="rounded-lg bg-muted p-4 text-center text-sm text-muted-foreground">
-                  Nenhum lançamento manual disponível para esta movimentação.
+                  Nenhum lançamento manual compatível foi encontrado. Você pode
+                  criar um lançamento a partir do extrato.
                 </p>
               )}
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setVinculandoMovimentacao(null);
+                  setLancamentoSelecionadoId("");
+                }}
+                disabled={confirmandoVinculo}
+                className="rounded-lg border border-input px-4 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleVincularLancamento}
+                disabled={!lancamentoSelecionadoId || confirmandoVinculo}
+                className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {confirmandoVinculo ? "Vinculando..." : "Confirmar vínculo"}
+              </button>
             </div>
           </div>
         </div>
       )}
+
     </main>
   );
 }
