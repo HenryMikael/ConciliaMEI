@@ -1,5 +1,8 @@
 import {
     listReconciliationSuggestions,
+    confirmReconciliation as confirmReconciliationService,
+    listReconciledTransactions,
+    listUnreconciledTransactions,
 } from "../services/reconciliation.service.js";
 
 export async function listSuggestions(req, res, next) {
@@ -30,6 +33,36 @@ export async function confirmReconciliation(req, res, next) {
         return res.status(201).json({
             status: "success",
             data: reconciliation,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function listReconciled(req, res, next) {
+    try {
+        const reconciliations = await listReconciledTransactions(
+            req.user.id
+        );
+
+        return res.status(200).json({
+            status: "success",
+            data: reconciliations,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function listUnreconciled(req, res, next) {
+    try {
+        const transactions = await listUnreconciledTransactions(
+            req.user.id
+        );
+
+        return res.status(200).json({
+            status: "success",
+            data: transactions,
         });
     } catch (error) {
         next(error);

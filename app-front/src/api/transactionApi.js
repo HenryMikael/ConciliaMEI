@@ -30,3 +30,10 @@ export function updateTransactionCategory(id, categoryId) {
     body: JSON.stringify({ categoryId }),
   });
 }
+
+export function createTransaction(data) {
+  return apiRequest("/api/transactions", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}

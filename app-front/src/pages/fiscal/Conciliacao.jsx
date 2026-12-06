@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -9,6 +9,15 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+import {
+  getReconciliationSuggestions,
+  confirmReconciliation,
+  getReconciledTransactions,
+  getUnreconciledTransactions,
+} from "@/api/reconciliationApi";
+import { getBankAccounts } from "@/api/bankAccountApi";
+import { createTransaction } from "@/api/transactionApi";
 
 const suggestions = [
   {
@@ -80,12 +89,6 @@ const suggestions = [
   },
 ];
 
-const tabs = [
-  { id: "suggestions", label: "Sugestões", count: 3 },
-  { id: "unmatched", label: "Não conciliadas", count: 3 },
-  { id: "matched", label: "Conciliadas", count: 12 },
-];
-
 const surface = "rounded-xl border border-border bg-card shadow-xs";
 
 function SummaryCard({ label, value, detail }) {
@@ -132,7 +135,7 @@ function Chip({ children, primary = false }) {
       className={cn(
         "inline-flex min-h-[1.35rem] items-center rounded-full bg-muted px-[0.45rem] py-[0.15rem] text-[0.625rem] whitespace-nowrap text-muted-foreground",
         primary &&
-          "bg-[color-mix(in_oklch,var(--status-analysis)_13%,var(--card))] text-status-analysis",
+        "bg-[color-mix(in_oklch,var(--status-analysis)_13%,var(--card))] text-status-analysis",
       )}
     >
       {children}
@@ -179,7 +182,7 @@ function ActionButton({ children, primary = false }) {
   );
 }
 
-function SuggestionCard({ suggestion }) {
+function SuggestionCard({ suggestion, onConfirm, confirmando }) {
   return (
     <article className={cn(surface, "p-4")}>
       <div className="mb-3 flex items-start justify-between gap-4 max-[520px]:flex-col">
@@ -219,21 +222,305 @@ function SuggestionCard({ suggestion }) {
           <X size={14} aria-hidden="true" />
           Rejeitar
         </ActionButton>
-        <ActionButton primary>
+        <button
+          className="inline-flex min-h-9 items-center justify-center gap-[0.35rem] rounded-lg border border-primary bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60 max-[520px]:flex-1 max-[520px]:px-2 max-[520px]:text-[0.6875rem]"
+          type="button"
+          onClick={() => onConfirm(suggestion)}
+          disabled={confirmando}
+        >
           <Check size={14} aria-hidden="true" />
-          Confirmar conciliação
-        </ActionButton>
+          {confirmando ? "Confirmando..." : "Confirmar conciliação"}
+        </button>
       </div>
     </article>
+  );
+}
+
+function ConciliacaoSkeleton() {
+  return (
+    <div className="animate-pulse space-y-5">
+      {/* Cabeçalho */}
+      <div className="flex items-center justify-between gap-4 max-md:flex-col max-md:items-start">
+        <div className="w-full space-y-2">
+          <div className="h-7 w-48 rounded-md bg-muted" />
+          <div className="h-4 w-80 max-w-full rounded-md bg-muted" />
+        </div>
+
+        <div className="h-10 w-48 rounded-lg bg-muted" />
+      </div>
+
+      {/* Cards de resumo */}
+      <div className="grid grid-cols-4 gap-4 max-md:grid-cols-2">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div key={index} className={cn(surface, "space-y-3 p-4")}>
+            <div className="h-3 w-24 rounded bg-muted" />
+            <div className="h-7 w-20 rounded bg-muted" />
+            <div className="h-3 w-32 max-w-full rounded bg-muted" />
+          </div>
+        ))}
+      </div>
+
+      {/* Abas */}
+      <div className="flex gap-2">
+        <div className="h-9 w-28 rounded-lg bg-muted" />
+        <div className="h-9 w-36 rounded-lg bg-muted" />
+        <div className="h-9 w-28 rounded-lg bg-muted" />
+      </div>
+
+      {/* Lista de movimentações */}
+      {Array.from({ length: 3 }).map((_, index) => (
+        <div key={index} className={cn(surface, "space-y-3 p-4")}>
+          <div className="h-4 w-40 rounded bg-muted" />
+          <div className="h-4 w-64 max-w-full rounded bg-muted" />
+          <div className="h-3 w-32 rounded bg-muted" />
+          <div className="h-5 w-28 rounded bg-muted" />
+        </div>
+      ))}
+    </div>
   );
 }
 
 function Conciliacao() {
   const [activeTab, setActiveTab] = useState("suggestions");
   const [account, setAccount] = useState("all");
-  const visibleSuggestions = suggestions.filter(
-    (suggestion) => account === "all" || suggestion.manual.account === account,
+  const [dadosSugestoes, setDadosSugestoes] = useState([]);
+  const [dadosConciliados, setDadosConciliados] = useState([]);
+  const [contas, setContas] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+  const [confirmandoId, setConfirmandoId] = useState(null);
+  const [dadosNaoConciliados, setDadosNaoConciliados] = useState([]);
+  const [movimentacaoSelecionada, setMovimentacaoSelecionada] = useState(null);
+  const [dadosNovoLancamento, setDadosNovoLancamento] = useState({
+    bankAccountId: "",
+    amount: "",
+    type: "expense",
+    description: "",
+    transactionDate: "",
+  });
+  const [salvandoLancamento, setSalvandoLancamento] = useState(false);
+  const [vinculandoMovimentacao, setVinculandoMovimentacao] = useState(null);
+
+  const tabs = [
+    {
+      id: "suggestions",
+      label: "Sugestões",
+      count: dadosSugestoes.length,
+    },
+    {
+      id: "unmatched",
+      label: "Não conciliadas",
+      count: dadosNaoConciliados.length,
+    },
+    {
+      id: "matched",
+      label: "Conciliadas",
+      count: dadosConciliados.length,
+    },
+  ];
+
+  async function carregarDados() {
+    try {
+      const [
+        sugestoesResponse,
+        contasResponse,
+        conciliadosResponse,
+        naoConciliadosResponse,
+      ] = await Promise.all([
+        getReconciliationSuggestions(),
+        getBankAccounts(),
+        getReconciledTransactions(),
+        getUnreconciledTransactions(),
+      ]);
+
+      setDadosSugestoes(sugestoesResponse?.data || []);
+      setDadosConciliados(conciliadosResponse?.data || []);
+      setDadosNaoConciliados(naoConciliadosResponse?.data || []);
+      setContas(contasResponse?.data?.items || contasResponse?.data || []);
+      setErro("");
+    } catch (error) {
+      console.error("Erro ao carregar dados da conciliação:", error);
+      setErro("Não foi possível carregar os dados da conciliação.");
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  async function handleConfirmReconciliation(suggestion) {
+    if (confirmandoId) return;
+
+    try {
+      setConfirmandoId(suggestion.id);
+      setErro("");
+
+      await confirmReconciliation(
+        suggestion.id,
+        suggestion.bankId
+      );
+
+      await carregarDados();
+    } catch (error) {
+      console.error("Erro ao confirmar conciliação:", error);
+      setErro(
+        error.message || "Não foi possível confirmar a conciliação."
+      );
+    } finally {
+      setConfirmandoId(null);
+    }
+  }
+
+  async function handleCriarLancamento() {
+    if (!movimentacaoSelecionada || salvandoLancamento) return;
+
+    try {
+      setSalvandoLancamento(true);
+      setErro("");
+
+      const resposta = await createTransaction({
+        bankAccountId: dadosNovoLancamento.bankAccountId,
+        amount: Number(dadosNovoLancamento.amount),
+        type: dadosNovoLancamento.type,
+        description: dadosNovoLancamento.description,
+        transactionDate: dadosNovoLancamento.transactionDate,
+      });
+
+      await confirmReconciliation(
+        resposta.data.id,
+        movimentacaoSelecionada.id
+      );
+
+      setMovimentacaoSelecionada(null);
+
+      await carregarDados();
+    } catch (error) {
+      console.error("Erro ao criar e conciliar lançamento:", error);
+      setErro(
+        error.message || "Não foi possível criar e conciliar o lançamento."
+      );
+    } finally {
+      setSalvandoLancamento(false);
+    }
+  }
+
+  useEffect(() => {
+    carregarDados();
+  }, []);
+
+  function obterNomeConta(bankAccountId) {
+    const conta = contas.find((item) => item.id === bankAccountId);
+
+    if (!conta) return "Conta não identificada";
+
+    return `${conta.bankName} - ${conta.accountName}`;
+  }
+
+  const visibleSuggestions = dadosSugestoes.filter(
+    (suggestion) =>
+      account === "all" || suggestion.bankAccountId === account,
   );
+
+  const sugestoesFormatadas = visibleSuggestions.map((suggestion) => ({
+    id: suggestion.manualId,
+    bankId: suggestion.bankId,
+    confidence: suggestion.confidence,
+    reason: [
+      "Mesmo valor",
+      `${Number(suggestion.daysDifference)} dia(s) de diferença`,
+      "Mesma conta",
+    ],
+    manual: {
+      label: "Registro manual",
+      description: suggestion.manualDescription || "Sem descrição",
+      date: new Date(suggestion.manualDate).toLocaleDateString("pt-BR"),
+      account: obterNomeConta(suggestion.bankAccountId),
+      amount: Number(suggestion.manualAmount).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      }),
+      type: suggestion.manualType,
+    },
+    bank: {
+      label: "Extrato bancário",
+      description: suggestion.bankDescription || "Sem descrição",
+      date: new Date(suggestion.bankDate).toLocaleDateString("pt-BR"),
+      account: obterNomeConta(suggestion.bankAccountId),
+      amount: Number(suggestion.bankAmount).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      }),
+      type: suggestion.bankType,
+    },
+  }));
+
+  const conciliadosFormatados = dadosConciliados.filter((item) => account === "all" || item.bankAccountId === account).map((item) => ({
+    id: item.reconciliationId,
+    manual: {
+      description: item.manualDescription || "Sem descrição",
+      date: new Date(item.manualDate).toLocaleDateString("pt-BR"),
+      amount: Number(item.manualAmount).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      }),
+    },
+    bank: {
+      description: item.bankDescription || "Sem descrição",
+      date: new Date(item.bankDate).toLocaleDateString("pt-BR"),
+      amount: Number(item.bankAmount).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      }),
+    },
+  }));
+
+  const conciliadosNoMes = dadosConciliados.filter((item) => {
+    const dataConciliacao = new Date(item.manualDate);
+    const hoje = new Date();
+
+    return (
+      dataConciliacao.getMonth() === hoje.getMonth() &&
+      dataConciliacao.getFullYear() === hoje.getFullYear()
+    );
+  });
+
+
+
+  const naoConciliadosFormatados = dadosNaoConciliados
+    .filter((item) => account === "all" || item.bankAccountId === account)
+    .map((item) => ({
+      id: item.id,
+      amountOriginal: Number(item.amount),
+      bankAccountId: item.bankAccountId,
+      transactionDate: item.transactionDate,
+      description: item.description || "Sem descrição",
+      date: new Date(item.transactionDate).toLocaleDateString("pt-BR"),
+      amount: Number(item.amount).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      }),
+      type: item.type,
+      externalId: item.externalId,
+      origem: item.externalId ? "Extrato bancário" : "Registro manual",
+      account: obterNomeConta(item.bankAccountId),
+    }));
+
+  const lancamentosDisponiveis = vinculandoMovimentacao
+    ? dadosNaoConciliados.filter(
+      (item) =>
+        !item.externalId &&
+        item.bankAccountId === vinculandoMovimentacao.bankAccountId &&
+        item.type === vinculandoMovimentacao.type
+    )
+    : [];
+
+  if (carregando) {
+    return (
+      <main className="min-h-[calc(100vh-4rem)] bg-background px-6 py-8 text-foreground max-md:px-4 max-md:py-6 max-[520px]:px-3 max-[520px]:py-5">
+        <div className="mx-auto w-full max-w-6xl">
+          <ConciliacaoSkeleton />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-[calc(100vh-4rem)] bg-background px-6 py-8 text-foreground max-md:px-4 max-md:py-6 max-[520px]:px-3 max-[520px]:py-5">
@@ -259,17 +546,25 @@ function Conciliacao() {
               onChange={(event) => setAccount(event.target.value)}
             >
               <option value="all">Todas as contas</option>
-              <option value="Nubank PJ">Nubank PJ</option>
-              <option value="Itaú Corrente">Itaú Corrente</option>
+              {contas.map((conta) => (
+                <option key={conta.id} value={conta.id}>
+                  {conta.bankName} - {conta.accountName}
+                </option>
+              ))}
             </select>
             <button
               className="inline-grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-card text-muted-foreground disabled:cursor-not-allowed"
               type="button"
               aria-label="Atualizar sugestões"
               title="Atualizar sugestões"
-              disabled
+              onClick={carregarDados}
+              disabled={carregando}
             >
-              <RefreshCw size={16} aria-hidden="true" />
+              <RefreshCw
+                size={16}
+                className={cn(carregando && "animate-spin")}
+                aria-hidden="true"
+              />
             </button>
           </div>
         </header>
@@ -278,10 +573,34 @@ function Conciliacao() {
           className="grid grid-cols-4 gap-4 max-md:grid-cols-2 max-md:gap-3"
           aria-label="Resumo da conciliação"
         >
-          <SummaryCard label="Sugestões" value="3" detail="aguardando sua decisão" />
-          <SummaryCard label="Não conciliadas" value="3" detail="sem correspondência" />
-          <SummaryCard label="Valor pendente" value="R$ 477,40" detail="em registros sem par" />
-          <SummaryCard label="Conciliadas no mês" value="12" detail="conciliadas uma única vez" />
+          <SummaryCard
+            label="Sugestões"
+            value={dadosSugestoes.length}
+            detail="aguardando sua decisão"
+          />
+
+          <SummaryCard
+            label="Não conciliadas"
+            value={dadosNaoConciliados.length}
+            detail="sem correspondência"
+          />
+
+          <SummaryCard
+            label="Valor pendente"
+            value={dadosNaoConciliados
+              .reduce((total, item) => total + Number(item.amount), 0)
+              .toLocaleString("pt-BR", {
+                style: "currency",
+                currency: "BRL",
+              })}
+            detail="em registros sem par"
+          />
+
+          <SummaryCard
+            label="Conciliadas no mês"
+            value={conciliadosNoMes.length}
+            detail="conciliações confirmadas"
+          />
         </section>
 
         <div className="my-5 flex items-center justify-between gap-4 max-md:items-start max-md:flex-col">
@@ -297,7 +616,7 @@ function Conciliacao() {
                 className={cn(
                   "min-h-8 rounded-[0.45rem] border-0 bg-transparent px-[0.7rem] py-[0.4rem] text-xs whitespace-nowrap text-muted-foreground",
                   activeTab === tab.id &&
-                    "bg-card text-foreground shadow-sm",
+                  "bg-card text-foreground shadow-sm",
                 )}
                 type="button"
                 role="tab"
@@ -339,27 +658,353 @@ function Conciliacao() {
           aria-labelledby={`reconciliation-tab-${activeTab}`}
         >
           <div className="grid gap-3">
-            {activeTab === "suggestions" ? (
-              visibleSuggestions.map((suggestion) => (
-                <SuggestionCard key={suggestion.id} suggestion={suggestion} />
-              ))
-            ) : (
+            {erro && (
               <div
                 className={cn(
                   surface,
-                  "px-4 py-8 text-center text-sm text-muted-foreground",
+                  "border-status-discrepant px-4 py-3 text-sm text-status-discrepant"
                 )}
+                role="alert"
               >
-                <p className="m-0">
-                  {activeTab === "unmatched"
-                    ? "A lista de registros não conciliados ainda não está conectada aos dados da aplicação."
-                    : "A lista de conciliações confirmadas ainda não está conectada aos dados da aplicação."}
-                </p>
+                {erro}
               </div>
+            )}
+            {activeTab === "suggestions" ? (
+              carregando ? (
+                <div className={cn(surface, "px-4 py-8 text-center text-sm text-muted-foreground")}>
+                  Carregando sugestões...
+                </div>
+              ) : erro ? (
+                <div className={cn(surface, "px-4 py-8 text-center text-sm text-status-discrepant")}>
+                  {erro}
+                </div>
+              ) : sugestoesFormatadas.length > 0 ? (
+                sugestoesFormatadas.map((suggestion) => (
+                  <SuggestionCard
+                    key={suggestion.id}
+                    suggestion={suggestion}
+                    onConfirm={handleConfirmReconciliation}
+                    confirmando={confirmandoId === suggestion.id}
+                  />
+                ))
+              ) : (
+                <div className={cn(surface, "px-4 py-8 text-center text-sm text-muted-foreground")}>
+                  Nenhuma sugestão de conciliação encontrada.
+                </div>
+              )
+            ) : activeTab === "matched" ? (
+              carregando ? (
+                <div className={cn(surface, "px-4 py-8 text-center text-sm text-muted-foreground")}>
+                  Carregando conciliações...
+                </div>
+              ) : conciliadosFormatados.length > 0 ? (
+                conciliadosFormatados.map((item) => (
+                  <div key={item.id} className={cn(surface, "p-4")}>
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="text-sm font-medium text-foreground">
+                        Conciliação confirmada
+                      </span>
+                      <span className="text-xs text-status-success">
+                        Conciliada
+                      </span>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Registro manual</p>
+                        <p className="text-sm font-medium">{item.manual.description}</p>
+                        <p className="text-xs text-muted-foreground">{item.manual.date}</p>
+                        <p className="text-sm font-semibold">{item.manual.amount}</p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs text-muted-foreground">Extrato bancário</p>
+                        <p className="text-sm font-medium">{item.bank.description}</p>
+                        <p className="text-xs text-muted-foreground">{item.bank.date}</p>
+                        <p className="text-sm font-semibold">{item.bank.amount}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className={cn(surface, "px-4 py-8 text-center text-sm text-muted-foreground")}>
+                  Nenhuma conciliação confirmada encontrada.
+                </div>
+              )
+            ) : (
+              carregando ? (
+                <div className={cn(surface, "px-4 py-8 text-center text-sm text-muted-foreground")}>
+                  Carregando movimentações...
+                </div>
+              ) : naoConciliadosFormatados.length > 0 ? (
+                naoConciliadosFormatados.map((item) => (
+                  <div key={item.id} className={cn(surface, "p-4")}>
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-foreground">
+                        {item.origem}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {item.type === "income" ? "Receita" : "Despesa"}
+                      </span>
+                    </div>
+
+                    <p className="text-sm font-medium">{item.description}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {item.date} · {item.account}
+                    </p>
+                    <p className="mt-2 text-sm font-semibold">{item.amount}</p>
+                    {item.externalId && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setVinculandoMovimentacao(item)}
+                          className="rounded-lg border border-input px-4 py-2 text-sm font-medium transition hover:bg-muted"
+                        >
+                          Vincular existente
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMovimentacaoSelecionada(item);
+
+                            setDadosNovoLancamento({
+                              bankAccountId: item.bankAccountId,
+                              amount: String(item.amountOriginal),
+                              type: item.type,
+                              description: item.description,
+                              transactionDate: new Date(item.transactionDate).toISOString(),
+                            });
+                          }}
+                          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+                        >
+                          Criar lançamento
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              ) : (
+                <div className={cn(surface, "px-4 py-8 text-center text-sm text-muted-foreground")}>
+                  Nenhuma movimentação não conciliada encontrada.
+                </div>
+              )
             )}
           </div>
         </section>
       </div>
+      {movimentacaoSelecionada && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className={cn(surface, "w-full max-w-lg rounded-xl p-6 shadow-xl")}>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-semibold">
+                Criar lançamento
+              </h2>
+
+              <button
+                type="button"
+                onClick={() => setMovimentacaoSelecionada(null)}
+                className="text-muted-foreground hover:text-foreground"
+                aria-label="Fechar modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  Conta bancária
+                </label>
+                <input
+                  type="text"
+                  value={movimentacaoSelecionada.account}
+                  disabled
+                  className="w-full rounded-lg border border-input bg-muted px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  Descrição
+                </label>
+                <input
+                  type="text"
+                  value={dadosNovoLancamento.description}
+                  onChange={(e) =>
+                    setDadosNovoLancamento((anterior) => ({
+                      ...anterior,
+                      description: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-sm font-medium">
+                    Valor
+                  </label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={dadosNovoLancamento.amount}
+                    onChange={(e) =>
+                      setDadosNovoLancamento((anterior) => ({
+                        ...anterior,
+                        amount: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium">
+                    Tipo
+                  </label>
+                  <select
+                    value={dadosNovoLancamento.type}
+                    onChange={(e) =>
+                      setDadosNovoLancamento((anterior) => ({
+                        ...anterior,
+                        type: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="income">Receita</option>
+                    <option value="expense">Despesa</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  Data
+                </label>
+                <input
+                  type="date"
+                  value={dadosNovoLancamento.transactionDate.slice(0, 10)}
+                  onChange={(e) =>
+                    setDadosNovoLancamento((anterior) => ({
+                      ...anterior,
+                      transactionDate: new Date(
+                        `${e.target.value}T12:00:00`
+                      ).toISOString(),
+                    }))
+                  }
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className={cn(surface, "w-full max-w-lg rounded-xl p-6 shadow-xl")}>
+
+              {/* Título e botão de fechar */}
+
+              <div className="mt-4 space-y-4">
+                {/* Campos do formulário */}
+              </div>
+
+              {/* COLOQUE O NOVO BLOCO AQUI */}
+              <div className="mt-6 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMovimentacaoSelecionada(null)}
+                  disabled={salvandoLancamento}
+                  className="rounded-lg border border-input px-4 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCriarLancamento}
+                  disabled={
+                    salvandoLancamento ||
+                    !dadosNovoLancamento.description.trim() ||
+                    Number(dadosNovoLancamento.amount) <= 0
+                  }
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {salvandoLancamento ? "Salvando..." : "Salvar e conciliar"}
+                </button>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      )}
+      {vinculandoMovimentacao && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className={cn(surface, "w-full max-w-lg rounded-xl p-6 shadow-xl")}>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-semibold">
+                Vincular lançamento existente
+              </h2>
+
+              <button
+                type="button"
+                onClick={() => setVinculandoMovimentacao(null)}
+                className="text-muted-foreground hover:text-foreground"
+                aria-label="Fechar modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <p className="mb-4 text-sm text-muted-foreground">
+              Selecione o lançamento manual correspondente à movimentação bancária.
+            </p>
+
+            <div className="rounded-lg bg-muted p-3">
+              <p className="text-sm font-medium">
+                {vinculandoMovimentacao.description}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {vinculandoMovimentacao.date} · {vinculandoMovimentacao.amount}
+              </p>
+            </div>
+            <div className="mt-4 space-y-3">
+              <h3 className="text-sm font-semibold">
+                Lançamentos disponíveis
+              </h3>
+
+              {lancamentosDisponiveis.length > 0 ? (
+                lancamentosDisponiveis.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-lg border border-border p-3"
+                  >
+                    <p className="text-sm font-medium">
+                      {item.description || "Sem descrição"}
+                    </p>
+
+                    <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                      <span>
+                        {new Date(item.transactionDate).toLocaleDateString("pt-BR")}
+                      </span>
+
+                      <span>
+                        {Number(item.amount).toLocaleString("pt-BR", {
+                          style: "currency",
+                          currency: "BRL",
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="rounded-lg bg-muted p-4 text-center text-sm text-muted-foreground">
+                  Nenhum lançamento manual disponível para esta movimentação.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

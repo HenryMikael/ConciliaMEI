@@ -37,3 +37,4 @@ export const listTransactionsSchema = z.object({
 export const updateTransactionCategorySchema = z.object({
     categoryId: z.string().uuid().nullable(),
 });
+

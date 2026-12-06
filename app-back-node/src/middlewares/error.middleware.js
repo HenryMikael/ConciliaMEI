@@ -84,6 +84,14 @@ export function errorHandler(error, req, res, next) {
         });
     }
 
+    // Erros personalizados da aplicação
+    if (error.statusCode) {
+        return res.status(error.statusCode).json({
+            status: "error",
+            message: error.message,
+        });
+    }
+
     console.error(error);
 
     return res.status(500).json({

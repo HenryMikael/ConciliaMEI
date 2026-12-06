@@ -90,3 +90,9 @@ Thumbs.db
 
 # Outros
 .lock-wscript
+
+# Arquivos de teste com dados pessoais
+teste.ofx
+test-ofx.js
+*.ofx
+test/
