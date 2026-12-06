@@ -8,10 +8,12 @@ import {
     confirmReconciliation,
     listReconciled,
     listUnreconciled,
+    undoReconciliation,
 } from "../controllers/reconciliation.controller.js";
 
 import {
     confirmReconciliationSchema,
+    reconciliationIdSchema,
 } from "../validators/reconciliation.validator.js";
 
 const router = Router();
@@ -26,5 +28,10 @@ router.post(
 );
 router.get("/confirmed", listReconciled);
 router.get("/unreconciled", listUnreconciled);
+router.delete(
+    "/:id",
+    validate(reconciliationIdSchema, "params"),
+    undoReconciliation
+);
 
 export default router;
