@@ -261,3 +261,22 @@ export async function listUnreconciledTransactions(userId) {
 
     return rows;
 }
+
+export async function undoReconciliation(userId, reconciliationId) {
+    const { rowCount } = await pool.query(
+        `DELETE FROM transaction_reconciliations
+        WHERE id = $1
+            AND user_id = $2`,
+        [reconciliationId, userId]
+    );
+
+    if (rowCount === 0) {
+        const error = new Error("Conciliação não encontrada.");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    return {
+        message: "Conciliação desfeita com sucesso.",
+    };
+}

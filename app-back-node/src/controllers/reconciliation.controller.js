@@ -3,6 +3,7 @@ import {
     confirmReconciliation as confirmReconciliationService,
     listReconciledTransactions,
     listUnreconciledTransactions,
+    undoReconciliation as undoReconciliationService,
 } from "../services/reconciliation.service.js";
 
 export async function listSuggestions(req, res, next) {
@@ -63,6 +64,24 @@ export async function listUnreconciled(req, res, next) {
         return res.status(200).json({
             status: "success",
             data: transactions,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function undoReconciliation(req, res, next) {
+    try {
+        const { reconciliationId } = req.params;
+
+        await undoReconciliationService(
+            req.user.id,
+            reconciliationId
+        );
+
+        return res.status(200).json({
+            status: "success",
+            message: "Conciliação desfeita com sucesso.",
         });
     } catch (error) {
         next(error);

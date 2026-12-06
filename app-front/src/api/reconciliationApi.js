@@ -21,3 +21,9 @@ export function getReconciledTransactions() {
 export function getUnreconciledTransactions() {
     return apiRequest("/api/reconciliation/unreconciled");
 }
+
+export function undoReconciliation(reconciliationId) {
+    return apiRequest(`/api/reconciliation/${reconciliationId}`, {
+        method: "DELETE",
+    });
+}

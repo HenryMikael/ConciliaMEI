@@ -15,79 +15,10 @@ import {
   confirmReconciliation,
   getReconciledTransactions,
   getUnreconciledTransactions,
+  undoReconciliation,
 } from "@/api/reconciliationApi";
 import { getBankAccounts } from "@/api/bankAccountApi";
 import { createTransaction } from "@/api/transactionApi";
-
-const suggestions = [
-  {
-    id: "manual-1",
-    confidence: 96,
-    reason: ["Mesmo valor", "1 dia de diferença", "Mesma conta"],
-    manual: {
-      label: "Registro manual",
-      description: "Almoço com cliente",
-      date: "18/11/2026",
-      account: "Nubank PJ",
-      category: "Alimentação",
-      amount: "R$ 150,00",
-      type: "expense",
-    },
-    bank: {
-      label: "Extrato bancário",
-      description: "Restaurante Sabor Caia",
-      date: "19/11/2026",
-      account: "Nubank PJ",
-      amount: "R$ 150,00",
-      type: "expense",
-    },
-  },
-  {
-    id: "manual-2",
-    confidence: 91,
-    reason: ["Mesmo valor", "2 dias de diferença", "Descrição semelhante"],
-    manual: {
-      label: "Registro manual",
-      description: "Serviço de design — Studio Lume",
-      date: "10/11/2026",
-      account: "Nubank PJ",
-      category: "Prestação de serviços",
-      amount: "R$ 1.200,00",
-      type: "income",
-    },
-    bank: {
-      label: "Extrato bancário",
-      description: "PIX recebido Studio Lume Ltda",
-      date: "12/11/2026",
-      account: "Nubank PJ",
-      amount: "R$ 1.200,00",
-      type: "income",
-    },
-  },
-  {
-    id: "manual-3",
-    confidence: 58,
-    reason: ["Valor diferente", "2 dias de diferença", "Mesma conta"],
-    warning: "Os valores são diferentes (R$ 10,00 a mais no extrato). Confirme só se for o mesmo evento financeiro.",
-    manual: {
-      label: "Registro manual",
-      description: "Internet escritório",
-      date: "05/11/2026",
-      account: "Itaú Corrente",
-      category: "Serviços",
-      amount: "R$ 119,90",
-      type: "expense",
-    },
-    bank: {
-      label: "Extrato bancário",
-      description: "DEB AUTOM VIVO FIBRA",
-      date: "07/11/2026",
-      account: "Itaú Corrente",
-      amount: "R$ 129,90",
-      type: "expense",
-    },
-  },
-];
 
 const surface = "rounded-xl border border-border bg-card shadow-xs";
 
@@ -369,6 +300,26 @@ function Conciliacao() {
     }
   }
 
+  async function handleVincularLancamento(item) {
+    if (!vinculandoMovimentacao) return;
+
+    try {
+      setErro("");
+
+      await confirmReconciliation(
+        item.id,
+        vinculandoMovimentacao.id
+      );
+
+      setVinculandoMovimentacao(null);
+
+      await carregarDados();
+    } catch (error) {
+      console.error("Erro ao vincular lançamento:", error);
+      setErro(error.message || "Não foi possível vincular os lançamentos.");
+    }
+  }
+
   async function handleCriarLancamento() {
     if (!movimentacaoSelecionada || salvandoLancamento) return;
 
@@ -399,6 +350,22 @@ function Conciliacao() {
       );
     } finally {
       setSalvandoLancamento(false);
+    }
+  }
+
+  async function handleDesfazerConciliacao(item) {
+    try {
+      setErro("");
+
+      await undoReconciliation(item.id);
+
+      await carregarDados();
+    } catch (error) {
+      console.error("Erro ao desfazer conciliação:", error);
+
+      setErro(
+        error.message || "Não foi possível desfazer a conciliação."
+      );
     }
   }
 
@@ -724,6 +691,15 @@ function Conciliacao() {
                         <p className="text-sm font-semibold">{item.bank.amount}</p>
                       </div>
                     </div>
+                    <div className="mt-4 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => handleDesfazerConciliacao(item)}
+                        className="rounded-lg border border-destructive/30 px-4 py-2 text-sm font-medium text-destructive transition hover:bg-destructive/10"
+                      >
+                        Desfazer conciliação
+                      </button>
+                    </div>
                   </div>
                 ))
               ) : (
@@ -994,6 +970,14 @@ function Conciliacao() {
                         })}
                       </span>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleVincularLancamento(item)}
+                      className="mt-3 w-full rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+                    >
+                      Vincular este lançamento
+                    </button>
                   </div>
                 ))
               ) : (

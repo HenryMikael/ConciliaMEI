@@ -11,7 +11,11 @@ export function parseOFX(fileContent) {
             throw new Error("Não foi possível encontrar as movimentações no arquivo OFX.");
         }
 
-        const transactions = statement.BANKTRANLIST?.STMTTRN ?? [];
+        const transactionsData = statement.BANKTRANLIST?.STMTTRN ?? [];
+
+        const transactions = Array.isArray(transactionsData)
+            ? transactionsData
+            : [transactionsData];
 
         return transactions.map((transaction) => ({
             externalId: transaction.FITID ?? null,
