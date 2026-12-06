@@ -21,6 +21,33 @@ import { createTransaction } from "@/api/transactionApi";
 
 const surface = "rounded-xl border border-border bg-card shadow-xs";
 
+function dentroDoPeriodo(data, periodo) {
+  if (periodo === "all") return true;
+
+  const dataMovimentacao = new Date(data);
+  if (Number.isNaN(dataMovimentacao.getTime())) return false;
+
+  const hoje = new Date();
+  const inicio = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const fim = new Date(inicio);
+
+  if (periodo === "today") {
+    fim.setDate(fim.getDate() + 1);
+  } else if (periodo === "7days") {
+    inicio.setDate(inicio.getDate() - 6);
+    fim.setDate(fim.getDate() + 1);
+  } else if (periodo === "month") {
+    inicio.setDate(1);
+    fim.setMonth(fim.getMonth() + 1, 1);
+  } else if (periodo === "previousMonth") {
+    inicio.setDate(1);
+    inicio.setMonth(inicio.getMonth() - 1);
+    fim.setDate(1);
+  }
+
+  return dataMovimentacao >= inicio && dataMovimentacao < fim;
+}
+
 function SummaryCard({ label, value, detail }) {
   return (
     <article className={cn(surface, "min-w-0 p-4")}>
@@ -193,6 +220,8 @@ function ConciliacaoSkeleton() {
 function Conciliacao() {
   const [activeTab, setActiveTab] = useState("suggestions");
   const [account, setAccount] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [periodFilter, setPeriodFilter] = useState("all");
   const [dadosSugestoes, setDadosSugestoes] = useState([]);
   const [dadosConciliados, setDadosConciliados] = useState([]);
   const [contas, setContas] = useState([]);
@@ -349,10 +378,11 @@ function Conciliacao() {
     return `${conta.bankName} - ${conta.accountName}`;
   }
 
-  const visibleSuggestions = dadosSugestoes.filter(
-    (suggestion) =>
-      account === "all" || suggestion.bankAccountId === account,
-  );
+  const visibleSuggestions = dadosSugestoes.filter((suggestion) => (
+    (account === "all" || suggestion.bankAccountId === account) &&
+    (typeFilter === "all" || suggestion.manualType === typeFilter) &&
+    dentroDoPeriodo(suggestion.bankDate, periodFilter)
+  ));
 
   const sugestoesFormatadas = visibleSuggestions.map((suggestion) => ({
     id: suggestion.manualId,
@@ -387,7 +417,13 @@ function Conciliacao() {
     },
   }));
 
-  const conciliadosFormatados = dadosConciliados.filter((item) => account === "all" || item.bankAccountId === account).map((item) => ({
+  const conciliadosFormatados = dadosConciliados
+    .filter((item) => (
+      (account === "all" || item.bankAccountId === account) &&
+      (typeFilter === "all" || item.manualType === typeFilter) &&
+      dentroDoPeriodo(item.bankDate, periodFilter)
+    ))
+    .map((item) => ({
     id: item.reconciliationId,
     manual: {
       description: item.manualDescription || "Sem descrição",
@@ -420,7 +456,11 @@ function Conciliacao() {
 
 
   const naoConciliadosFormatados = dadosNaoConciliados
-    .filter((item) => account === "all" || item.bankAccountId === account)
+    .filter((item) => (
+      (account === "all" || item.bankAccountId === account) &&
+      (typeFilter === "all" || item.type === typeFilter) &&
+      dentroDoPeriodo(item.transactionDate, periodFilter)
+    ))
     .map((item) => ({
       id: item.id,
       amountOriginal: Number(item.amount),
@@ -482,7 +522,7 @@ function Conciliacao() {
               para não contar o mesmo valor duas vezes.
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2 max-[520px]:w-full">
+          <div className="flex shrink-0 items-center gap-2 max-[520px]:w-full max-[520px]:flex-wrap">
             <label className="sr-only" htmlFor="reconciliation-account">
               Filtrar por conta
             </label>
@@ -498,6 +538,34 @@ function Conciliacao() {
                   {conta.bankName} - {conta.accountName}
                 </option>
               ))}
+            </select>
+            <label className="sr-only" htmlFor="reconciliation-type">
+              Filtrar por tipo
+            </label>
+            <select
+              id="reconciliation-type"
+              className="min-h-10 rounded-lg border border-border bg-card px-3 text-[0.8125rem] text-foreground max-[520px]:flex-1"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+            >
+              <option value="all">Receitas e despesas</option>
+              <option value="income">Receitas</option>
+              <option value="expense">Despesas</option>
+            </select>
+            <label className="sr-only" htmlFor="reconciliation-period">
+              Filtrar por período
+            </label>
+            <select
+              id="reconciliation-period"
+              className="min-h-10 rounded-lg border border-border bg-card px-3 text-[0.8125rem] text-foreground max-[520px]:flex-1"
+              value={periodFilter}
+              onChange={(event) => setPeriodFilter(event.target.value)}
+            >
+              <option value="all">Todo o período</option>
+              <option value="today">Hoje</option>
+              <option value="7days">Últimos 7 dias</option>
+              <option value="month">Este mês</option>
+              <option value="previousMonth">Mês anterior</option>
             </select>
             <button
               className="inline-grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-card text-muted-foreground disabled:cursor-not-allowed"
