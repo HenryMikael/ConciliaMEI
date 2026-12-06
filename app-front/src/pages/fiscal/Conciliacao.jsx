@@ -242,24 +242,6 @@ function Conciliacao() {
   const [lancamentoSelecionadoId, setLancamentoSelecionadoId] = useState("");
   const [confirmandoVinculo, setConfirmandoVinculo] = useState(false);
 
-  const tabs = [
-    {
-      id: "suggestions",
-      label: "Sugestões",
-      count: dadosSugestoes.length,
-    },
-    {
-      id: "unmatched",
-      label: "Não conciliadas",
-      count: dadosNaoConciliados.length,
-    },
-    {
-      id: "matched",
-      label: "Conciliadas",
-      count: dadosConciliados.length,
-    },
-  ];
-
   async function carregarDados() {
     try {
       const [
@@ -477,6 +459,24 @@ function Conciliacao() {
       origem: item.externalId ? "Extrato bancário" : "Registro manual",
       account: obterNomeConta(item.bankAccountId),
     }));
+
+  const tabs = [
+    {
+      id: "suggestions",
+      label: "Sugestões",
+      count: sugestoesFormatadas.length,
+    },
+    {
+      id: "unmatched",
+      label: "Não conciliadas",
+      count: naoConciliadosFormatados.length,
+    },
+    {
+      id: "matched",
+      label: "Conciliadas",
+      count: conciliadosFormatados.length,
+    },
+  ];
 
   const lancamentosDisponiveis = vinculandoMovimentacao
     ? dadosNaoConciliados.filter((item) => {
