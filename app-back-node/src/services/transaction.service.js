@@ -95,8 +95,18 @@ export async function listTransactions(userId, filters) {
     // Total de registros com os filtros aplicados
     const { rows: countRows } = await pool.query(
         `SELECT COUNT(*) AS total
-         FROM transactions t
-         WHERE ${whereClause}`,
+        FROM transactions t
+        WHERE ${whereClause}
+
+        AND (
+            t.external_id IS NOT NULL
+
+            OR NOT EXISTS (
+                SELECT 1
+                FROM transaction_reconciliations r
+                WHERE r.manual_transaction_id = t.id
+            )
+        )`,
         params
     );
 
@@ -129,10 +139,22 @@ export async function listTransactions(userId, filters) {
             t.category_id AS "categoryId",
             c.name AS "categoryName"
         FROM transactions t
+
         LEFT JOIN categories c
             ON c.id = t.category_id
             AND c.user_id = t.user_id
+
         WHERE ${whereClause}
+
+        AND (
+            t.external_id IS NOT NULL
+
+            OR NOT EXISTS (
+                SELECT 1
+                FROM transaction_reconciliations r
+                WHERE r.manual_transaction_id = t.id
+            )
+        )
         ORDER BY t.transaction_date DESC
         LIMIT $${params.length + 1}
         OFFSET $${params.length + 2}`,
@@ -196,4 +218,45 @@ export async function updateTransactionCategory(userId, transactionId, categoryI
     );
 
     return rows[0];
+}
+
+
+export async function deleteAllTransactions(userId) {
+    const client = await pool.connect();
+
+    try {
+        await client.query("BEGIN");
+
+        // Remove os vínculos de conciliação do usuário.
+        await client.query(
+            `DELETE FROM transaction_reconciliations
+             WHERE user_id = $1`,
+            [userId]
+        );
+
+        // Remove os vínculos entre movimentações e cobranças.
+        await client.query(
+            `DELETE FROM charge_transactions
+             WHERE user_id = $1`,
+            [userId]
+        );
+
+        // Remove todas as movimentações do usuário.
+        const { rowCount } = await client.query(
+            `DELETE FROM transactions
+             WHERE user_id = $1`,
+            [userId]
+        );
+
+        await client.query("COMMIT");
+
+        return {
+            deletedCount: rowCount,
+        };
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }

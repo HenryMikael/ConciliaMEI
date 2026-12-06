@@ -12,6 +12,7 @@ import {
     create,
     list,
     updateCategory,
+    clearAll,
 } from "../controllers/transaction.controller.js";
 
 const router = Router();
@@ -25,5 +26,6 @@ router.patch(
     validate(updateTransactionCategorySchema),
     updateCategory
 );
+router.delete("/", clearAll);
 
 export default router;
