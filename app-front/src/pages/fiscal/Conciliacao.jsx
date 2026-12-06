@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   Check,
   RefreshCw,
+  Undo2,
   Upload,
   X,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import {
   confirmReconciliation,
   getReconciledTransactions,
   getUnreconciledTransactions,
+  undoReconciliation,
 } from "@/api/reconciliationApi";
 import { getBankAccounts } from "@/api/bankAccountApi";
 import { createTransaction } from "@/api/transactionApi";
@@ -228,6 +230,7 @@ function Conciliacao() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [confirmandoId, setConfirmandoId] = useState(null);
+  const [desfazendoId, setDesfazendoId] = useState(null);
   const [dadosNaoConciliados, setDadosNaoConciliados] = useState([]);
   const [movimentacaoSelecionada, setMovimentacaoSelecionada] = useState(null);
   const [dadosNovoLancamento, setDadosNovoLancamento] = useState({
@@ -289,6 +292,30 @@ function Conciliacao() {
       );
     } finally {
       setConfirmandoId(null);
+    }
+  }
+
+  async function handleDesfazerConciliacao(item) {
+    if (desfazendoId) return;
+
+    const confirmar = window.confirm(
+      "Deseja desfazer esta conciliação? Os dois lançamentos continuarão salvos e voltarão para Não conciliadas."
+    );
+
+    if (!confirmar) return;
+
+    try {
+      setDesfazendoId(item.id);
+      setErro("");
+
+      await undoReconciliation(item.id);
+      await carregarDados();
+      setActiveTab("unmatched");
+    } catch (error) {
+      console.error("Erro ao desfazer conciliação:", error);
+      setErro(error.message || "Não foi possível desfazer a conciliação.");
+    } finally {
+      setDesfazendoId(null);
     }
   }
 
@@ -738,6 +765,18 @@ function Conciliacao() {
                         <p className="text-xs text-muted-foreground">{item.bank.date}</p>
                         <p className="text-sm font-semibold">{item.bank.amount}</p>
                       </div>
+                    </div>
+
+                    <div className="mt-4 flex justify-end border-t border-border pt-3">
+                      <button
+                        type="button"
+                        onClick={() => handleDesfazerConciliacao(item)}
+                        disabled={Boolean(desfazendoId)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-input px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Undo2 size={14} aria-hidden="true" />
+                        {desfazendoId === item.id ? "Desfazendo..." : "Desfazer conciliação"}
+                      </button>
                     </div>
                   </div>
                 ))
