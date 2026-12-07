@@ -1,11 +1,11 @@
 import { useEffect, useState, useMemo } from "react";
-import { format, parseISO } from "date-fns";
+import { Link } from "react-router-dom";
+import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useAuth } from "@/context/useAuth";
 import { getTransactions } from "@/api/transactionApi";
 import {
     FileText,
-    Plus,
     TrendingUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,53 @@ const TABS = [
     ["expense", "Saídas"],
 ];
 
+const PREFERENCES_KEY = "conciliamei.preferences";
+
+function readDashboardPreferences() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || "{}");
+        return {
+            defaultPeriod: ["month", "30d", "90d"].includes(saved.defaultPeriod)
+                ? saved.defaultPeriod
+                : "month",
+            hideValues: Boolean(saved.hideValues),
+        };
+    } catch {
+        return { defaultPeriod: "month", hideValues: false };
+    }
+}
+
+function formatLocalDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+function getPeriodRange(periodMode, selectedMonth) {
+    const today = new Date();
+
+    if (periodMode === "30d" || periodMode === "90d") {
+        const days = periodMode === "30d" ? 30 : 90;
+        const start = new Date(today);
+        start.setDate(today.getDate() - days + 1);
+
+        return {
+            startDate: formatLocalDate(start),
+            endDate: formatLocalDate(today),
+        };
+    }
+
+    const [year, month] = selectedMonth.split("-").map(Number);
+    const start = new Date(year, month - 1, 1);
+    const end = new Date(year, month, 0);
+
+    return {
+        startDate: formatLocalDate(start),
+        endDate: formatLocalDate(end),
+    };
+}
+
 function formatCurrency(value) {
     if (value == null) return "—";
     return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
@@ -40,9 +87,11 @@ function formatCurrency(value) {
 function formatDate(value) {
     if (!value) return "—";
 
-    const normalizedDate = value.replace(" ", "T");
+    // Interpreta a data no horário local para evitar voltar um dia por causa do UTC.
+    const dateOnly = String(value).slice(0, 10);
+    const localDate = new Date(`${dateOnly}T12:00:00`);
 
-    return format(parseISO(normalizedDate), "dd/MM/yyyy", {
+    return format(localDate, "dd/MM/yyyy", {
         locale: ptBR,
     });
 }
@@ -96,7 +145,7 @@ function SummaryCard({ title, value, description, icon: Icon, color = "blue" }) 
     );
 }
 
-function TransactionMobileCard({ transaction }) {
+function TransactionMobileCard({ transaction, hideValues }) {
     const isIncome = transaction.type === "income";
 
     return (
@@ -130,7 +179,7 @@ function TransactionMobileCard({ transaction }) {
                             Valor
                         </p>
                         <p className={`text-sm font-semibold ${isIncome ? "text-green-600" : "text-red-600"}`}>
-                            {formatCurrency(transaction.amount)}
+                            {hideValues ? "••••••" : formatCurrency(transaction.amount)}
                         </p>
                     </div>
 
@@ -153,13 +202,17 @@ function DashboardPage() {
     const userName = user?.name || "usuário";
 
     const [activeTab, setActiveTab] = useState("todas");
-    const [period, setPeriod] = useState(() => {
+    const [preferences] = useState(readDashboardPreferences);
+    const [periodMode, setPeriodMode] = useState(preferences.defaultPeriod);
+    const [selectedMonth, setSelectedMonth] = useState(() => {
         const now = new Date();
         return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     });
     const [transactions, setTransactions] = useState([]);
     const [transactionsLoading, setTransactionsLoading] = useState(true);
     const [transactionsError, setTransactionsError] = useState("");
+
+    const hideValues = preferences.hideValues;
 
     useEffect(() => {
         let active = true;
@@ -169,37 +222,38 @@ function DashboardPage() {
                 setTransactionsLoading(true);
                 setTransactionsError("");
 
-                const [year, month] = period.split("-");
-
-                const startDate = `${year}-${month}-01`;
-                const endDate = new Date(
-                    Number(year),
-                    Number(month),
-                    0
-                ).toISOString().slice(0, 10);
-
-                const params = {
-                    startDate,
-                    endDate,
+                const range = getPeriodRange(periodMode, selectedMonth);
+                const firstResponse = await getTransactions({
+                    ...range,
                     page: 1,
                     limit: 100,
-                };
+                });
 
-                if (activeTab === "income" || activeTab === "expense") {
-                    params.type = activeTab;
-                }
+                const firstPage = firstResponse?.data;
+                const firstItems = firstPage?.items || [];
+                const totalPages = Math.max(1, Number(firstPage?.pagination?.totalPages) || 1);
 
-                const response = await getTransactions(params);
+                const remainingPages = await Promise.all(
+                    Array.from({ length: totalPages - 1 }, (_, index) =>
+                        getTransactions({
+                            ...range,
+                            page: index + 2,
+                            limit: 100,
+                        })
+                    )
+                );
 
                 if (!active) return;
 
-                const items = response.data.items || [];
+                const allItems = [
+                    ...firstItems,
+                    ...remainingPages.flatMap((response) => response?.data?.items || []),
+                ];
 
-                const formattedTransactions = items.map((transaction) => ({
+                const formattedTransactions = allItems.map((transaction) => ({
                     id: transaction.id,
                     description: transaction.description || "Movimentação sem descrição",
                     counterpartyName: transaction.counterpartyName,
-                    counterpartyTaxId: transaction.counterpartyTaxId,
                     amount: Number(transaction.amount),
                     transactionDate: transaction.transactionDate,
                     type: transaction.type,
@@ -225,16 +279,25 @@ function DashboardPage() {
         return () => {
             active = false;
         };
-    }, [activeTab, period]);
+    }, [periodMode, selectedMonth]);
 
     const periodLabel = (() => {
-        const [year, month] = period.split("-");
+        if (periodMode === "30d") return "últimos 30 dias";
+        if (periodMode === "90d") return "últimos 90 dias";
+
+        const [year, month] = selectedMonth.split("-");
         return format(new Date(Number(year), Number(month) - 1, 1), "MMMM/yyyy", { locale: ptBR });
     })();
 
+    const visibleTransactions = useMemo(() => {
+        if (activeTab === "todas") return transactions;
+        return transactions.filter((transaction) => transaction.type === activeTab);
+    }, [activeTab, transactions]);
+
+    const recentTransactions = visibleTransactions.slice(0, 10);
+
     const tabCount = (key) => {
         if (key === "todas") return transactions.length;
-
         return transactions.filter((transaction) => transaction.type === key).length;
     };
 
@@ -255,7 +318,9 @@ function DashboardPage() {
 
     const balance = totalIncome - totalExpenses;
 
-    const changePeriod = (event) => setPeriod(event.target.value);
+    const changePeriodMode = (event) => setPeriodMode(event.target.value);
+    const changeMonth = (event) => setSelectedMonth(event.target.value);
+    const displayCurrency = (value) => hideValues ? "••••••" : formatCurrency(value);
 
     return (
         <div className="min-h-screen bg-background">
@@ -264,10 +329,12 @@ function DashboardPage() {
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                         <div className="min-w-0">
                             <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Olá, {userName}</h1>
-                            <p className="text-xs text-muted-foreground sm:text-sm">Acompanhe suas movimentações financeiras de {periodLabel}.</p>
+                            <p className="text-xs text-muted-foreground sm:text-sm">Acompanhe suas movimentações financeiras no período de {periodLabel}.</p>
                         </div>
-                        <Button className="w-full sm:w-auto">
-                            <Plus className="h-4 w-4" /> Nova movimentação
+                        <Button asChild className="w-full sm:w-auto">
+                            <Link to="/extratos">
+                                <FileText className="h-4 w-4" /> Ver extratos
+                            </Link>
                         </Button>
                     </div>
                 </div>
@@ -276,33 +343,47 @@ function DashboardPage() {
             <main className="mx-auto max-w-7xl space-y-5 px-3 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm text-muted-foreground">Resumo do período</p>
-                    <input
-                        aria-label="Período do resumo"
-                        type="month"
-                        value={period}
-                        onChange={changePeriod}
-                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <select
+                            aria-label="Período do resumo"
+                            value={periodMode}
+                            onChange={changePeriodMode}
+                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                        >
+                            <option value="month">Mês específico</option>
+                            <option value="30d">Últimos 30 dias</option>
+                            <option value="90d">Últimos 90 dias</option>
+                        </select>
+                        {periodMode === "month" && (
+                            <input
+                                aria-label="Mês do resumo"
+                                type="month"
+                                value={selectedMonth}
+                                onChange={changeMonth}
+                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                            />
+                        )}
+                    </div>
                 </div>
 
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <SummaryCard
                         title="Entradas"
-                        value={formatCurrency(totalIncome)}
+                        value={displayCurrency(totalIncome)}
                         icon={TrendingUp}
                         color="green"
                     />
 
                     <SummaryCard
                         title="Saídas"
-                        value={formatCurrency(totalExpenses)}
+                        value={displayCurrency(totalExpenses)}
                         icon={TrendingUp}
                         color="red"
                     />
 
                     <SummaryCard
                         title="Saldo do período"
-                        value={formatCurrency(balance)}
+                        value={displayCurrency(balance)}
                         icon={TrendingUp}
                         color={balance >= 0 ? "green" : "red"}
                     />
@@ -337,10 +418,11 @@ function DashboardPage() {
                             <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">Carregando movimentações…</CardContent></Card>
                         ) : transactions.length === 0 ? (
                             <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">Nenhuma movimentação encontrada.</CardContent></Card>
-                        ) : transactions.map((transaction) => (
+                        ) : recentTransactions.map((transaction) => (
                             <TransactionMobileCard
                                 key={transaction.id}
                                 transaction={transaction}
+                                hideValues={hideValues}
                             />
                         ))}
                     </div>
@@ -372,7 +454,7 @@ function DashboardPage() {
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        transactions.map((transaction) => {
+                                        recentTransactions.map((transaction) => {
                                             const isIncome = transaction.type === "income";
 
                                             return (
@@ -393,7 +475,7 @@ function DashboardPage() {
                                                     </TableCell>
 
                                                     <TableCell className={`whitespace-nowrap font-medium ${isIncome ? "text-green-600" : "text-red-600"}`}>
-                                                        {formatCurrency(transaction.amount)}
+                                                        {displayCurrency(transaction.amount)}
                                                     </TableCell>
 
                                                     <TableCell className="whitespace-nowrap text-xs">
@@ -408,6 +490,9 @@ function DashboardPage() {
                         </div>
                     </Card>
                 </section>
+                <p className="text-xs text-muted-foreground">
+                    Exibindo até 10 movimentações mais recentes do período selecionado.
+                </p>
             </main>
         </div>
     );
