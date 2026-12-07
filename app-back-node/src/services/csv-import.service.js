@@ -2,6 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import pool from "../config/database.js";
 import { findBankAccount } from "./bank-account.service.js";
 
+function invalidCsv(message) {
+    const error = new Error(message);
+    error.statusCode = 400;
+    return error;
+}
+
 function detectDelimiter(line) {
     const candidates = [";", ",", "\t"];
     let selected = ";";
@@ -35,7 +41,7 @@ function detectDelimiter(line) {
 export function parseCsvRows(content) {
     const normalized = String(content || "").replace(/^\uFEFF/, "");
     if (!normalized.trim()) {
-        throw new Error("O arquivo CSV está vazio.");
+        throw invalidCsv("O arquivo CSV está vazio.");
     }
 
     const firstLine = normalized.split(/\r?\n/, 1)[0];
@@ -77,7 +83,7 @@ export function parseCsvRows(content) {
     }
 
     if (quoted) {
-        throw new Error("O arquivo CSV possui aspas não fechadas.");
+        throw invalidCsv("O arquivo CSV possui aspas não fechadas.");
     }
 
     row.push(field);
@@ -173,7 +179,7 @@ export function normalizeCsvTransactions(content, bankAccountId) {
 
     for (const required of ["date", "description", "amount"]) {
         if (columns[required] < 0) {
-            throw new Error("CSV inválido. Use as colunas obrigatórias: data, descricao e valor.");
+            throw invalidCsv("CSV inválido. Use as colunas obrigatórias: data, descricao e valor.");
         }
     }
 
@@ -188,13 +194,13 @@ export function normalizeCsvTransactions(content, bankAccountId) {
         const type = mapType(columns.type >= 0 ? row[columns.type] : "", signedAmount);
 
         if (!transactionDate || !rawDescription || !rawDescription.length || rawDescription.length > 255) {
-            throw new Error(`Dados inválidos na linha ${lineNumber}: confira a data e a descrição.`);
+            throw invalidCsv(`Dados inválidos na linha ${lineNumber}: confira a data e a descrição.`);
         }
         if (signedAmount === null || signedAmount === 0) {
-            throw new Error(`Valor inválido na linha ${lineNumber}.`);
+            throw invalidCsv(`Valor inválido na linha ${lineNumber}.`);
         }
         if (!type) {
-            throw new Error(`Tipo inválido na linha ${lineNumber}. Use receita ou despesa.`);
+            throw invalidCsv(`Tipo inválido na linha ${lineNumber}. Use receita ou despesa.`);
         }
 
         const amount = Math.abs(signedAmount);
@@ -239,7 +245,7 @@ export async function importCSV(userId, bankAccountId, fileContent) {
 
     const transactions = normalizeCsvTransactions(fileContent, bankAccountId);
     if (transactions.length === 0) {
-        throw new Error("O arquivo CSV não contém movimentações.");
+        throw invalidCsv("O arquivo CSV não contém movimentações.");
     }
 
     const client = await pool.connect();
