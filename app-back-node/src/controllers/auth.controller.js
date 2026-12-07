@@ -222,7 +222,8 @@ export async function forgotPassword(req, res, next) {
                 });
             } catch (emailError) {
                 await invalidatePasswordResetToken(result.token);
-                throw emailError;
+                // A resposta pública continua neutra para não revelar se o e-mail existe.
+                console.error("Não foi possível enviar o link de recuperação:", emailError.message);
             }
         }
 
