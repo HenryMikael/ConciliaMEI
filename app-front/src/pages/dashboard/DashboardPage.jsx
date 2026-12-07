@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useAuth } from "@/context/useAuth";
 import { getTransactions } from "@/api/transactionApi";
@@ -87,9 +87,11 @@ function formatCurrency(value) {
 function formatDate(value) {
     if (!value) return "—";
 
-    const normalizedDate = value.replace(" ", "T");
+    // Interpreta a data no horário local para evitar voltar um dia por causa do UTC.
+    const dateOnly = String(value).slice(0, 10);
+    const localDate = new Date(`${dateOnly}T12:00:00`);
 
-    return format(parseISO(normalizedDate), "dd/MM/yyyy", {
+    return format(localDate, "dd/MM/yyyy", {
         locale: ptBR,
     });
 }
@@ -327,7 +329,7 @@ function DashboardPage() {
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                         <div className="min-w-0">
                             <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Olá, {userName}</h1>
-                            <p className="text-xs text-muted-foreground sm:text-sm">Acompanhe suas movimentações financeiras de {periodLabel}.</p>
+                            <p className="text-xs text-muted-foreground sm:text-sm">Acompanhe suas movimentações financeiras no período de {periodLabel}.</p>
                         </div>
                         <Button asChild className="w-full sm:w-auto">
                             <Link to="/extratos">
