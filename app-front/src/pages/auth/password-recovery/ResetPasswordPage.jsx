@@ -47,7 +47,7 @@ export default function ResetPasswordPage() {
             await resetPassword(token, password);
             setDone(true);
             setNotice('Senha redefinida com sucesso! Redirecionando para o login...');
-            setTimeout(() => navigate('auth/sign-up', { replace: true }), 2000);
+            setTimeout(() => navigate('/auth/sign-up', { replace: true }), 2000);
         } catch (err) {
             setNotice(err.message || 'Não foi possível redefinir a senha. Tente novamente.');
         } finally {
@@ -58,7 +58,7 @@ export default function ResetPasswordPage() {
     return (
         <AuthLayout
             title="Crie uma nova senha"
-            description={<>Escolha uma senha com pelo menos {MIN_PASSWORD_LENGTH} caracteres<br className="desktop-break" /> para voltar a acessar o ConciliaNFe.</>}
+            description={<>Escolha uma senha com pelo menos {MIN_PASSWORD_LENGTH} caracteres<br className="desktop-break" /> para voltar a acessar o ConciliaMEI.</>}
         >
             <form className="auth-form" onSubmit={handleSubmit}>
                 <AuthField
