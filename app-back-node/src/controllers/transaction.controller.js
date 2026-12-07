@@ -2,6 +2,7 @@ import {
     createTransaction,
     listTransactions,
     updateTransactionCategory,
+    deleteAllTransactions,
 } from "../services/transaction.service.js";
 
 export async function create(req, res, next) {
@@ -49,6 +50,20 @@ export async function updateCategory(req, res, next) {
         return res.status(200).json({
             status: "success",
             data: transaction,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function clearAll(req, res, next) {
+    try {
+        const result = await deleteAllTransactions(req.user.id);
+
+        return res.status(200).json({
+            status: "success",
+            message: "Todas as movimentações foram excluídas.",
+            data: result,
         });
     } catch (error) {
         next(error);

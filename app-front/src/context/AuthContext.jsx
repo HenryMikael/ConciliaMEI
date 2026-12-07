@@ -44,7 +44,6 @@ export function AuthProvider({ children }) {
         };
     }, []);
 
-
     async function login(email, password) {
         const result = await loginApi(email, password);
         setUser(result.user);
@@ -52,8 +51,11 @@ export function AuthProvider({ children }) {
     }
 
     async function logout() {
-        await logoutApi();
-        setUser(null);
+        try {
+            await logoutApi();
+        } finally {
+            setUser(null);
+        }
     }
 
     return (

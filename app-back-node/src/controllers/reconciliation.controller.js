@@ -4,6 +4,7 @@ import {
     listReconciledTransactions,
     listUnreconciledTransactions,
     undoReconciliation as undoReconciliationService,
+    rejectReconciliation as rejectReconciliationService,
 } from "../services/reconciliation.service.js";
 
 export async function listSuggestions(req, res, next) {
@@ -82,6 +83,25 @@ export async function undoReconciliation(req, res, next) {
         return res.status(200).json({
             status: "success",
             message: "Conciliação desfeita com sucesso.",
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function rejectReconciliation(req, res, next) {
+    try {
+        const { manualTransactionId, bankTransactionId } = req.body;
+
+        await rejectReconciliationService(
+            req.user.id,
+            manualTransactionId,
+            bankTransactionId
+        );
+
+        return res.status(200).json({
+            status: "success",
+            message: "Sugestão rejeitada com sucesso.",
         });
     } catch (error) {
         next(error);

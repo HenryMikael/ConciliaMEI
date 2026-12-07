@@ -27,3 +27,13 @@ export function undoReconciliation(reconciliationId) {
         method: "DELETE",
     });
 }
+
+export function rejectReconciliation(manualTransactionId, bankTransactionId) {
+    return apiRequest("/api/reconciliation/reject", {
+        method: "POST",
+        body: JSON.stringify({
+            manualTransactionId,
+            bankTransactionId,
+        }),
+    });
+}

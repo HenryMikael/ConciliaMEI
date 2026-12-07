@@ -500,41 +500,53 @@ export default function Extratos() {
         )}
 
         {/* Formulário de Importação OFX */}
+        {/* Formulário de Importação OFX */}
         <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <div className="mb-4">
-            <h2 className="text-lg font-semibold text-foreground">
-              Importar extrato OFX
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Importe as movimentações diretamente do extrato bancário.
-            </p>
-          </div>
-
-          <form onSubmit={handleImportarOFX} className="flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <label className="mb-2 block text-sm font-medium">
-                Conta bancária
-              </label>
-              <select
-                value={contaSelecionada}
-                onChange={(e) => setContaSelecionada(e.target.value)}
-                disabled={importando}
-                required
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
-              >
-                <option value="">Selecione uma conta</option>
-                {contas.map((conta) => (
-                  <option key={conta.id} value={conta.id}>
-                    {conta.accountName || conta.bankName || "Conta bancária"}
-                  </option>
-                ))}
-              </select>
+              <h2 className="text-sm font-semibold text-foreground">
+                Importar extrato OFX
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Envie o arquivo do seu banco para lançar as movimentações.
+              </p>
             </div>
 
-            <div>
-              <label className="mb-2 block text-sm font-medium">
-                Arquivo OFX
-              </label>
+            {mensagemImportacao && (
+              <span
+                role="status"
+                className={`text-xs font-medium ${erroImportacao ? "text-red-500" : "text-green-600"
+                  }`}
+              >
+                {mensagemImportacao}
+              </span>
+            )}
+          </div>
+
+          <form
+            onSubmit={handleImportarOFX}
+            className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-center"
+          >
+            <select
+              value={contaSelecionada}
+              onChange={(e) => setContaSelecionada(e.target.value)}
+              disabled={importando}
+              required
+              className="h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none transition focus:border-primary"
+            >
+              <option value="">Selecione a conta</option>
+              {contas.map((conta) => (
+                <option key={conta.id} value={conta.id}>
+                  {conta.accountName || conta.bankName || "Conta bancária"}
+                </option>
+              ))}
+            </select>
+
+            <label className="flex h-10 cursor-pointer items-center gap-2 overflow-hidden rounded-lg border border-dashed border-border bg-background px-3 text-sm text-muted-foreground transition hover:border-primary/60 hover:bg-muted/30">
+              <FileText size={16} className="shrink-0" />
+              <span className="truncate">
+                {arquivoOFX ? arquivoOFX.name : "Selecionar arquivo .ofx"}
+              </span>
               <input
                 ref={arquivoInputRef}
                 type="file"
@@ -554,23 +566,17 @@ export default function Extratos() {
                 }}
                 disabled={importando}
                 required
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground file:mr-4 file:rounded-md file:border-0 file:bg-primary/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary hover:file:bg-primary/20"
+                className="hidden"
               />
-            </div>
+            </label>
 
             <button
               type="submit"
               disabled={importando || !arquivoOFX || !contaSelecionada}
-              className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 w-full sm:w-fit"
+              className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {importando ? "Importando..." : "Importar extrato"}
+              {importando ? "Importando..." : "Importar"}
             </button>
-
-            {mensagemImportacao && (
-              <p className={`text-sm ${erroImportacao ? "text-red-500" : "text-green-600"}`}>
-                {mensagemImportacao}
-              </p>
-            )}
           </form>
         </section>
 

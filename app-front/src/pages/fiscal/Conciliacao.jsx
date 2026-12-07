@@ -16,6 +16,7 @@ import {
   getReconciledTransactions,
   getUnreconciledTransactions,
   undoReconciliation,
+  rejectReconciliation,
 } from "@/api/reconciliationApi";
 import { getBankAccounts } from "@/api/bankAccountApi";
 import { createTransaction } from "@/api/transactionApi";
@@ -97,23 +98,28 @@ function ConfidenceIndicator({ confidence }) {
   );
 }
 
-function ActionButton({ children, primary = false }) {
+function ActionButton({
+  children,
+  primary = false,
+  onClick,
+  disabled = false,
+}) {
   return (
     <button
       className={cn(
-        "inline-flex min-h-9 items-center justify-center gap-[0.35rem] rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground disabled:cursor-not-allowed max-[520px]:flex-1 max-[520px]:px-2 max-[520px]:text-[0.6875rem]",
+        "inline-flex min-h-9 items-center justify-center gap-[0.35rem] rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-60 max-[520px]:flex-1 max-[520px]:px-2 max-[520px]:text-[0.6875rem]",
         primary && "border-primary bg-primary text-primary-foreground",
       )}
       type="button"
-      title="Ação disponível após integração com os dados da aplicação"
-      disabled
+      onClick={onClick}
+      disabled={disabled}
     >
       {children}
     </button>
   );
 }
 
-function SuggestionCard({ suggestion, onConfirm, confirmando }) {
+function SuggestionCard({ suggestion, onConfirm, onReject, confirmando, rejeitando }) {
   return (
     <article className={cn(surface, "p-4")}>
       <div className="mb-3 flex items-start justify-between gap-4 max-[520px]:flex-col">
@@ -149,9 +155,12 @@ function SuggestionCard({ suggestion, onConfirm, confirmando }) {
       )}
 
       <div className="mt-3 flex items-center justify-end gap-2 max-[520px]:items-stretch">
-        <ActionButton>
+        <ActionButton
+          onClick={() => onReject(suggestion)}
+          disabled={rejeitando || confirmando}
+        >
           <X size={14} aria-hidden="true" />
-          Rejeitar
+          {rejeitando ? "Rejeitando..." : "Rejeitar"}
         </ActionButton>
         <button
           className="inline-flex min-h-9 items-center justify-center gap-[0.35rem] rounded-lg border border-primary bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60 max-[520px]:flex-1 max-[520px]:px-2 max-[520px]:text-[0.6875rem]"
@@ -231,6 +240,7 @@ function Conciliacao() {
   });
   const [salvandoLancamento, setSalvandoLancamento] = useState(false);
   const [vinculandoMovimentacao, setVinculandoMovimentacao] = useState(null);
+  const [rejeitandoId, setRejeitandoId] = useState(null);
 
   const tabs = [
     {
@@ -251,7 +261,10 @@ function Conciliacao() {
   ];
 
   async function carregarDados() {
+    const inicio = Date.now();
     try {
+      setCarregando(true);
+
       const [
         sugestoesResponse,
         contasResponse,
@@ -273,7 +286,12 @@ function Conciliacao() {
       console.error("Erro ao carregar dados da conciliação:", error);
       setErro("Não foi possível carregar os dados da conciliação.");
     } finally {
-      setCarregando(false);
+      const tempoDecorrido = Date.now() - inicio;
+      const tempoRestante = Math.max(0, 600 - tempoDecorrido);
+
+      setTimeout(() => {
+        setCarregando(false);
+      }, tempoRestante);
     }
   }
 
@@ -297,6 +315,29 @@ function Conciliacao() {
       );
     } finally {
       setConfirmandoId(null);
+    }
+  }
+
+  async function handleRejectReconciliation(suggestion) {
+    if (rejeitandoId) return;
+
+    try {
+      setRejeitandoId(suggestion.id);
+      setErro("");
+
+      await rejectReconciliation(
+        suggestion.id,
+        suggestion.bankId
+      );
+
+      await carregarDados();
+    } catch (error) {
+      console.error("Erro ao rejeitar sugestão:", error);
+      setErro(
+        error.message || "Não foi possível rejeitar a sugestão."
+      );
+    } finally {
+      setRejeitandoId(null);
     }
   }
 
@@ -652,6 +693,8 @@ function Conciliacao() {
                     suggestion={suggestion}
                     onConfirm={handleConfirmReconciliation}
                     confirmando={confirmandoId === suggestion.id}
+                    onReject={handleRejectReconciliation}
+                    rejeitando={rejeitandoId === suggestion.id}
                   />
                 ))
               ) : (

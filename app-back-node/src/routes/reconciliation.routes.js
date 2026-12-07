@@ -9,6 +9,7 @@ import {
     listReconciled,
     listUnreconciled,
     undoReconciliation,
+    rejectReconciliation,
 } from "../controllers/reconciliation.controller.js";
 
 import {
@@ -25,6 +26,7 @@ router.post(
     validate(confirmReconciliationSchema),
     confirmReconciliation
 );
+router.post("/reject", rejectReconciliation);
 router.get("/confirmed", listReconciled);
 router.get("/unreconciled", listUnreconciled);
 router.delete("/:reconciliationId", undoReconciliation);

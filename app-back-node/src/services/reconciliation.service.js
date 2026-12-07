@@ -62,6 +62,14 @@ export async function listReconciliationSuggestions(userId) {
 
             AND ABS(manual.amount - bank.amount) <= 0.01
 
+            AND NOT EXISTS (
+                SELECT 1
+                FROM reconciliation_rejections rejection
+                WHERE rejection.user_id = manual.user_id
+                    AND rejection.manual_transaction_id = manual.id
+                    AND rejection.bank_transaction_id = bank.id
+            )
+
         ORDER BY
             ABS(manual.amount - bank.amount),
             "daysDifference" ASC`,
@@ -279,4 +287,66 @@ export async function undoReconciliation(userId, reconciliationId) {
     return {
         message: "Conciliação desfeita com sucesso.",
     };
+}
+
+export async function rejectReconciliation(
+    userId,
+    manualTransactionId,
+    bankTransactionId
+) {
+    const { rows } = await pool.query(
+        `INSERT INTO reconciliation_rejections (
+            id,
+            user_id,
+            manual_transaction_id,
+            bank_transaction_id
+        )
+        SELECT $1, $2, manual.id, bank.id
+        FROM transactions manual
+        INNER JOIN transactions bank
+            ON bank.id = $4
+            AND bank.user_id = manual.user_id
+        WHERE manual.id = $3
+            AND manual.user_id = $2
+            AND manual.external_id IS NULL
+            AND bank.external_id IS NOT NULL
+            AND manual.bank_account_id = bank.bank_account_id
+            AND manual.type = bank.type
+            AND ABS(manual.amount - bank.amount) <= 0.01
+            AND ABS(
+                EXTRACT(EPOCH FROM (
+                    manual.transaction_date - bank.transaction_date
+                )) / 86400
+            ) <= 3
+            AND NOT EXISTS (
+                SELECT 1
+                FROM transaction_reconciliations r
+                WHERE r.manual_transaction_id = manual.id
+                    OR r.bank_transaction_id = manual.id
+                    OR r.manual_transaction_id = bank.id
+                    OR r.bank_transaction_id = bank.id
+            )
+        ON CONFLICT (
+            user_id,
+            manual_transaction_id,
+            bank_transaction_id
+        ) DO NOTHING
+        RETURNING id`,
+        [
+            randomUUID(),
+            userId,
+            manualTransactionId,
+            bankTransactionId,
+        ]
+    );
+
+    if (rows.length === 0) {
+        const error = new Error(
+            "Não foi possível rejeitar essa sugestão. Verifique as movimentações."
+        );
+        error.statusCode = 400;
+        throw error;
+    }
+
+    return { message: "Sugestão rejeitada com sucesso." };
 }
