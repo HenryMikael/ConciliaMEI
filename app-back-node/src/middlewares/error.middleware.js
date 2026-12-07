@@ -66,7 +66,7 @@ export function errorHandler(error, req, res, next) {
         if (error.code === "LIMIT_FILE_SIZE") {
             return res.status(413).json({
                 status: "error",
-                message: "O arquivo OFX excede o limite de 5 MB.",
+                message: "O arquivo enviado excede o limite de 5 MB.",
             });
         }
 
@@ -77,7 +77,7 @@ export function errorHandler(error, req, res, next) {
     }
 
     // Arquivo com extensão inválida
-    if (error.message === "Apenas arquivos OFX são permitidos.") {
+    if (error.message === "Apenas arquivos OFX são permitidos." || error.message === "Apenas arquivos CSV são permitidos.") {
         return res.status(400).json({
             status: "error",
             message: error.message,
