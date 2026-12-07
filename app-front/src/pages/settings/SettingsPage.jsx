@@ -266,11 +266,10 @@ export default function SettingsPage() {
 
     const success = await run(async () => {
       await deleteAccountApi(deletionPassword);
-      try {
-        await logout();
-      } finally {
-        navigate("/auth/sign-up", { replace: true });
-      }
+      await logout().catch(() => {
+        // O usuário é removido do contexto mesmo se a chamada de logout falhar.
+      });
+      navigate("/auth/sign-up", { replace: true });
     });
 
     if (!success) return;
@@ -347,10 +346,6 @@ export default function SettingsPage() {
     } catch {
       setFeedback({ ok: "", error: "Não foi possível salvar as preferências neste navegador." });
     }
-  }
-
-  async function handleDeleteAccountSubmit(event) {
-    await handleDeleteAccount(event);
   }
 
   const renderFeedback = () => (
@@ -566,7 +561,7 @@ export default function SettingsPage() {
                         <p className="text-muted-foreground">Esta ação é permanente. Informe sua senha atual para confirmar a exclusão.</p>
                       </div>
                       {confirmingDeletion ? (
-                        <form onSubmit={handleDeleteAccountSubmit} className="grid max-w-md gap-3">
+                        <form onSubmit={handleDeleteAccount} className="grid max-w-md gap-3">
                           <Field id="senhaExcluirConta" label="Senha atual">
                             <Input id="senhaExcluirConta" type="password" autoComplete="current-password" value={deletionPassword} onChange={(event) => setDeletionPassword(event.target.value)} />
                           </Field>
