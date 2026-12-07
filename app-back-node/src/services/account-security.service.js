@@ -15,36 +15,48 @@ function invalidCredentialsError() {
 }
 
 export async function changeUserPassword(userId, currentPassword, newPassword, currentRefreshToken) {
-    const { rows } = await pool.query(
-        "SELECT password_hash FROM users WHERE id = $1 LIMIT 1",
-        [userId]
-    );
+    const client = await pool.connect();
 
-    if (!rows[0] || !(await bcrypt.compare(currentPassword, rows[0].password_hash))) {
-        throw invalidCredentialsError();
+    try {
+        await client.query("BEGIN");
+
+        const { rows } = await client.query(
+            "SELECT password_hash FROM users WHERE id = $1 FOR UPDATE",
+            [userId]
+        );
+
+        if (!rows[0] || !(await bcrypt.compare(currentPassword, rows[0].password_hash))) {
+            throw invalidCredentialsError();
+        }
+
+        const passwordHash = await bcrypt.hash(newPassword, authConfig.bcryptRounds);
+        const currentTokenHash = currentRefreshToken
+            ? hashRefreshToken(currentRefreshToken)
+            : null;
+
+        await client.query(
+            "UPDATE users SET password_hash = $1 WHERE id = $2",
+            [passwordHash, userId]
+        );
+
+        // Encerra sessões em outros dispositivos e preserva a sessão atual.
+        await client.query(
+            `UPDATE refresh_tokens
+             SET revoked_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1
+               AND revoked_at IS NULL
+               AND ($2::text IS NULL OR token_hash <> $2)`,
+            [userId, currentTokenHash]
+        );
+
+        await client.query("COMMIT");
+        return { message: "Senha alterada com sucesso." };
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
     }
-
-    const passwordHash = await bcrypt.hash(newPassword, authConfig.bcryptRounds);
-    const currentTokenHash = currentRefreshToken
-        ? hashRefreshToken(currentRefreshToken)
-        : null;
-
-    await pool.query(
-        `UPDATE users SET password_hash = $1 WHERE id = $2`,
-        [passwordHash, userId]
-    );
-
-    // Encerra sessões em outros dispositivos e preserva a sessão atual.
-    await pool.query(
-        `UPDATE refresh_tokens
-         SET revoked_at = CURRENT_TIMESTAMP
-         WHERE user_id = $1
-           AND revoked_at IS NULL
-           AND ($2::text IS NULL OR token_hash <> $2)`,
-        [userId, currentTokenHash]
-    );
-
-    return { message: "Senha alterada com sucesso." };
 }
 
 export async function createPasswordResetToken(email) {
