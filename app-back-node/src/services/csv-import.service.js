@@ -89,6 +89,10 @@ export function parseCsvRows(content) {
     row.push(field);
     if (row.some((value) => value.trim() !== "")) rows.push(row);
 
+    if (rows.length > 5001) {
+        throw invalidCsv("O arquivo CSV pode conter no máximo 5.000 movimentações por importação.");
+    }
+
     return rows;
 }
 
@@ -225,7 +229,9 @@ export function normalizeCsvTransactions(content, bankAccountId) {
         occurrences.set(fingerprint, occurrence);
 
         return {
-            externalId: `CSV-${fingerprint}-${occurrence}`,
+            externalId: externalReference
+                ? externalReference.slice(0, 255)
+                : `CSV-${fingerprint}-${occurrence}`,
             amount,
             type,
             description: rawDescription,
