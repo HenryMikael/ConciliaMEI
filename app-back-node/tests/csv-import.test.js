@@ -21,7 +21,7 @@ test("normaliza receita com data brasileira e valor decimal", () => {
     assert.equal(transaction.type, "income");
     assert.equal(transaction.amount, 1250.75);
     assert.equal(transaction.transactionDate, "2026-12-07T12:00:00.000Z");
-    assert.match(transaction.externalId, /^CSV-[a-f0-9]{64}-1$/);
+    assert.equal(transaction.externalId, "ref-01");
 });
 
 test("infere despesa quando o valor vem negativo e tipo não foi informado", () => {
