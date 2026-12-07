@@ -7,7 +7,6 @@ import {
   Sun,
   Moon,
   UserRound,
-  Settings,
 } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
 
@@ -15,7 +14,6 @@ const links = [
   { label: "Início", href: "/dashboard" },
   { label: "Conciliação", href: "/conciliacao" },
   { label: "Extratos", href: "/extratos" },
-  { label: "Configurações", href: "/settings", icon: Settings },
 ];
 
 function getInitials(name, email) {
