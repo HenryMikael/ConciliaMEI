@@ -49,11 +49,6 @@ const PERIODS = [
 ];
 
 const PREFERENCES_KEY = "conciliamei.preferences";
-const brl = (value) => new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-}).format(Number(value) || 0);
-
 function readPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || "{}");
