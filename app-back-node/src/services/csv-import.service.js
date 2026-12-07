@@ -3,7 +3,7 @@ import pool from "../config/database.js";
 import { findBankAccount } from "./bank-account.service.js";
 
 function detectDelimiter(line) {
-    const candidates = [";", ",", "\\t"];
+    const candidates = [";", ",", "\t"];
     let selected = ";";
     let highestCount = -1;
 
@@ -33,12 +33,12 @@ function detectDelimiter(line) {
 }
 
 export function parseCsvRows(content) {
-    const normalized = String(content || "").replace(/^\\uFEFF/, "");
+    const normalized = String(content || "").replace(/^\uFEFF/, "");
     if (!normalized.trim()) {
         throw new Error("O arquivo CSV está vazio.");
     }
 
-    const firstLine = normalized.split(/\\r?\\n/, 1)[0];
+    const firstLine = normalized.split(/\r?\n/, 1)[0];
     const delimiter = detectDelimiter(firstLine);
     const rows = [];
     let row = [];
@@ -64,8 +64,8 @@ export function parseCsvRows(content) {
             continue;
         }
 
-        if (!quoted && (character === "\\n" || character === "\\r")) {
-            if (character === "\\r" && normalized[index + 1] === "\\n") index++;
+        if (!quoted && (character === "\n" || character === "\r")) {
+            if (character === "\r" && normalized[index + 1] === "\n") index++;
             row.push(field);
             if (row.some((value) => value.trim() !== "")) rows.push(row);
             row = [];
@@ -89,7 +89,7 @@ export function parseCsvRows(content) {
 function normalizeHeader(value) {
     return String(value || "")
         .normalize("NFD")
-        .replace(/[\\u0300-\\u036f]/g, "")
+        .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase()
         .replace(/[^a-z0-9]/g, "");
 }
@@ -100,10 +100,10 @@ function parseDate(value) {
     let month;
     let day;
 
-    if (/^\\d{4}-\\d{2}-\\d{2}$/.test(input)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
         [year, month, day] = input.split("-").map(Number);
     } else {
-        const match = input.match(/^(\\d{2})[/. -](\\d{2})[/. -](\\d{4})$/);
+        const match = input.match(/^(\d{2})[/. -](\d{2})[/. -](\d{4})$/);
         if (!match) return null;
         [, day, month, year] = match.map(Number);
     }
@@ -119,13 +119,13 @@ function parseDate(value) {
 }
 
 function parseAmount(value) {
-    let input = String(value || "").trim().replace(/R\\$/gi, "").replace(/\\s/g, "");
+    let input = String(value || "").trim().replace(/R\$/gi, "").replace(/\s/g, "");
     const negativeByParentheses = input.startsWith("(") && input.endsWith(")");
     input = input.replace(/[()]/g, "");
 
     if (input.includes(",") && input.includes(".")) {
         if (input.lastIndexOf(",") > input.lastIndexOf(".")) {
-            input = input.replace(/\\./g, "").replace(",", ".");
+            input = input.replace(/\./g, "").replace(",", ".");
         } else {
             input = input.replace(/,/g, "");
         }
