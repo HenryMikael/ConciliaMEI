@@ -1,4 +1,7 @@
-# Logs
+
+# ==========================================
+# LOGS
+# ==========================================
 logs/
 *.log
 npm-debug.log*
@@ -8,85 +11,131 @@ pnpm-debug.log*
 .pnpm-debug.log*
 lerna-debug.log*
 
-# Diagnostic reports (https://nodejs.org/api/report.html)
-report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
-
-# Runtime data
-pids
+# ==========================================
+# NODE.JS - RUNTIME
+# ==========================================
+pids/
 *.pid
 *.seed
 *.pid.lock
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
-# Dependências
+# ==========================================
+# DEPENDÊNCIAS
+# ==========================================
 node_modules/
 jspm_packages/
 bower_components/
 web_modules/
 
-# Builds e arquivos gerados
+# ==========================================
+# BUILDS E ARQUIVOS GERADOS
+# ==========================================
 dist/
 dist-ssr/
 build/
 .next/
 .nuxt/
 out/
-.vuepress/dist
+.vuepress/dist/
 .serverless/
 coverage/
-lib-cov
-.nyc_output
+lib-cov/
+.nyc_output/
 *.lcov
 target/
-certs/
+*.tsbuildinfo
 
-# Caches
+# ==========================================
+# CACHES
+# ==========================================
 .cache/
 .parcel-cache/
-.npm
+.npm/
 .eslintcache
 .rpt2_cache/
 .rts2_cache_cjs/
 .rts2_cache_es/
 .rts2_cache_umd/
-.grunt
+.grunt/
 .fusebox/
 .dynamodb/
 .node_repl_history
 .tern-port
-.vscode-test
-*.tsbuildinfo
+.vscode-test/
 
-# Yarn / pnpm
+# ==========================================
+# YARN / PNPM
+# ==========================================
 .yarn-integrity
-.yarn/cache
-.yarn/unplugged
+.yarn/cache/
+.yarn/unplugged/
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
 
-# Variáveis de ambiente e segredos
+# ==========================================
+# VARIÁVEIS DE AMBIENTE E SEGREDOS
+# ==========================================
 .env
 .env.*
 !.env.example
 
-# Arquivos locais
+# Chaves e certificados privados
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+
+# Credenciais locais
+credentials.json
+service-account.json
+
+# ==========================================
+# ARQUIVOS LOCAIS E TEMPORÁRIOS
+# ==========================================
 *.local
 *.rar
 *.tgz
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
 
-# Editores e IDEs
+# Dumps e backups de banco de dados
+*.dump
+*.sql.bak
+*.sqlite
+*.sqlite3
+
+# ==========================================
+# DEPLOY E SERVIÇOS
+# ==========================================
+.vercel/
+.netlify/
+.serverless/
+
+# ==========================================
+# EDITORES E IDEs
+# ==========================================
 .vscode/*
 !.vscode/extensions.json
 .idea/
-
-# Sistema operacional
-.DS_Store
-Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
-*.sw?
 
-# Outros
+# ==========================================
+# SISTEMA OPERACIONAL
+# ==========================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==========================================
+# OUTROS
+# ==========================================
 .lock-wscript

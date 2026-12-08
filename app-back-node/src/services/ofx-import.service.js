@@ -1,7 +1,12 @@
+
 import { randomUUID } from "node:crypto";
 import pool from "../config/database.js";
 import { findBankAccount } from "./bank-account.service.js";
 import { parseOFX } from "./ofx.service.js";
+import {
+    findPossibleDuplicates,
+    registerPossibleDuplicates,
+} from "./transaction-duplicate.service.js";
 
 export async function importOFX(userId, bankAccountId, fileContent) {
     const account = await findBankAccount(userId, bankAccountId);
@@ -20,6 +25,7 @@ export async function importOFX(userId, bankAccountId, fileContent) {
 
     let imported = 0;
     let duplicates = 0;
+    let possibleDuplicates = 0;
 
     try {
         await client.query("BEGIN");
@@ -33,6 +39,8 @@ export async function importOFX(userId, bankAccountId, fileContent) {
             ) {
                 throw new Error("O arquivo contém uma movimentação inválida.");
             }
+
+            const transactionId = randomUUID();
 
             const result = await client.query(
                 `INSERT INTO transactions (
@@ -52,7 +60,7 @@ export async function importOFX(userId, bankAccountId, fileContent) {
                 DO NOTHING
                 RETURNING id`,
                 [
-                    randomUUID(),
+                    transactionId,
                     userId,
                     bankAccountId,
                     transaction.externalId,
@@ -66,6 +74,24 @@ export async function importOFX(userId, bankAccountId, fileContent) {
 
             if (result.rowCount > 0) {
                 imported++;
+
+                const possibleMatches = await findPossibleDuplicates(
+                    client,
+                    userId,
+                    bankAccountId,
+                    {
+                        ...transaction,
+                        id: transactionId,
+                        amount: Math.abs(transaction.amount),
+                    }
+                );
+
+                possibleDuplicates += await registerPossibleDuplicates(
+                    client,
+                    userId,
+                    transactionId,
+                    possibleMatches
+                );
             } else {
                 duplicates++;
             }
@@ -77,6 +103,7 @@ export async function importOFX(userId, bankAccountId, fileContent) {
             total: transactions.length,
             imported,
             duplicates,
+            possibleDuplicates,
         };
     } catch (error) {
         await client.query("ROLLBACK");

@@ -189,11 +189,24 @@ function DashboardPage() {
                     params.type = activeTab;
                 }
 
-                const response = await getTransactions(params);
+                const firstResponse = await getTransactions(params);
 
                 if (!active) return;
 
-                const items = response.data.items || [];
+                let items = firstResponse.data.items || [];
+
+                const totalPages = firstResponse.data.pagination?.totalPages || 1;
+
+                for (let page = 2; page <= totalPages; page++) {
+                    const response = await getTransactions({
+                        ...params,
+                        page,
+                    });
+
+                    if (!active) return;
+
+                    items = items.concat(response.data.items || []);
+                }
 
                 const formattedTransactions = items.map((transaction) => ({
                     id: transaction.id,

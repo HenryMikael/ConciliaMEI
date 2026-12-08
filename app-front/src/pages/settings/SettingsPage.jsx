@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 
-import { getCurrentUser, changePassword as changePasswordApi, deleteAccount as deleteAccountApi } from "@/api/authApi";
+import { getCurrentUser, deleteAccount as deleteAccountApi } from "@/api/authApi";
 import { getBankAccounts, createBankAccount } from "@/api/bankAccountApi";
 import { getCategories, createCategory, updateCategory, deleteCategory } from "@/api/categoryApi";
 import { useAuth } from "@/context/useAuth";
@@ -93,7 +93,7 @@ function Empty({ children }) {
 function Modal({ title, onClose, children }) {
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -130,7 +130,6 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ ok: "", error: "" });
 
-  const [pwd, setPwd] = useState({ current: "", next: "", confirm: "" });
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountForm, setAccountForm] = useState({
     accountName: "",
@@ -211,32 +210,6 @@ export default function SettingsPage() {
     } finally {
       setSaving(false);
     }
-  }
-
-  async function handlePassword(event) {
-    event.preventDefault();
-
-    if (pwd.next.length < 8) {
-      setFeedback({ ok: "", error: "A nova senha precisa ter pelo menos 8 caracteres." });
-      return;
-    }
-
-    if (pwd.next !== pwd.confirm) {
-      setFeedback({ ok: "", error: "As senhas não coincidem." });
-      return;
-    }
-
-    if (!pwd.current) {
-      setFeedback({ ok: "", error: "Informe sua senha atual." });
-      return;
-    }
-
-    const success = await run(
-      () => changePasswordApi(pwd.current, pwd.next),
-      "Senha alterada com sucesso."
-    );
-
-    if (success) setPwd({ current: "", next: "", confirm: "" });
   }
 
   async function handleLogout() {
@@ -405,23 +378,6 @@ export default function SettingsPage() {
                         <span className="text-sm font-medium">{user?.email || "E-mail não disponível"}</span>
                       </div>
                     </div>
-                  </SectionCard>
-
-                  <SectionCard title="Alterar senha" description="Use sua senha atual para cadastrar uma nova senha.">
-                    <form onSubmit={handlePassword} className="grid max-w-md gap-4">
-                      <Field id="senhaAtual" label="Senha atual">
-                        <Input id="senhaAtual" type="password" autoComplete="current-password" value={pwd.current} onChange={(event) => setPwd((value) => ({ ...value, current: event.target.value }))} />
-                      </Field>
-                      <Field id="senhaNova" label="Nova senha" hint="Mínimo de 8 caracteres.">
-                        <Input id="senhaNova" type="password" autoComplete="new-password" value={pwd.next} onChange={(event) => setPwd((value) => ({ ...value, next: event.target.value }))} />
-                      </Field>
-                      <Field id="senhaConfirmar" label="Confirmar nova senha">
-                        <Input id="senhaConfirmar" type="password" autoComplete="new-password" value={pwd.confirm} onChange={(event) => setPwd((value) => ({ ...value, confirm: event.target.value }))} />
-                      </Field>
-                      <div className="flex justify-end">
-                        <Button type="submit" disabled={saving}>Salvar nova senha</Button>
-                      </div>
-                    </form>
                   </SectionCard>
 
                   <Card>

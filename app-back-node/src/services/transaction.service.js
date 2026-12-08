@@ -123,6 +123,8 @@ export async function listTransactions(userId, filters) {
     const offset = (page - 1) * limit;
 
     // Busca os registros da página atual
+
+    // Busca os registros da página atual
     const { rows } = await pool.query(
         `SELECT
             t.id,
@@ -137,7 +139,38 @@ export async function listTransactions(userId, filters) {
             t.transaction_date AS "transactionDate",
             t.created_at AS "createdAt",
             t.category_id AS "categoryId",
-            c.name AS "categoryName"
+            c.name AS "categoryName",
+
+            COALESCE(
+                (
+                    SELECT json_agg(
+                        json_build_object(
+                            'id', other.id,
+                            'description', other.description,
+                            'amount', other.amount,
+                            'type', other.type,
+                            'transactionDate', other.transaction_date,
+                            'status', d.status
+                        )
+                    )
+                    FROM transaction_duplicate_candidates d
+                    JOIN transactions other
+                        ON other.id = CASE
+                            WHEN d.transaction_id = t.id
+                            THEN d.possible_duplicate_id
+                            ELSE d.transaction_id
+                        END
+                        AND other.user_id = t.user_id
+                    WHERE d.user_id = t.user_id
+                      AND (
+                          d.transaction_id = t.id
+                          OR d.possible_duplicate_id = t.id
+                      )
+                      AND d.status = 'pending'
+                ),
+                '[]'::json
+            ) AS "possibleDuplicates"
+
         FROM transactions t
 
         LEFT JOIN categories c
@@ -160,6 +193,7 @@ export async function listTransactions(userId, filters) {
         OFFSET $${params.length + 2}`,
         [...params, limit, offset],
     );
+
 
     return {
         items: rows,

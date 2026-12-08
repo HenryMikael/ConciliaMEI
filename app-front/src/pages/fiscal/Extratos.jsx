@@ -4,11 +4,14 @@ import {
   updateTransactionCategory,
 } from "../../api/transactionApi";
 import { getBankAccounts } from "../../api/bankAccountApi";
-import { importOFX } from "../../api/ofxApi";
+import { importOFX, importCSV } from "../../api/ofxApi";
 import { getCategories } from "../../api/categoryApi";
 import {
+  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileText,
   Search,
@@ -45,6 +48,15 @@ function mapearTransacoes(listaTransacoes, contas) {
     data: item.transactionDate?.slice(0, 10),
     valor: Number(item.amount),
     status: item.status || "Registrada",
+
+    possiveisDuplicatas: (item.possibleDuplicates || []).map((duplicata) => ({
+      id: duplicata.id,
+      descricao: duplicata.description || "Sem descrição",
+      valor: Number(duplicata.amount),
+      tipo: duplicata.type,
+      data: duplicata.transactionDate?.slice(0, 10),
+      status: duplicata.status,
+    })),
   }));
 }
 
@@ -106,13 +118,15 @@ function ExtratosSkeleton() {
           <div className="h-11 w-40 rounded-lg bg-muted" />
         </section>
 
-        {/* Importação OFX */}
+        {/* Importação */}
         <section className="rounded-xl border border-border bg-card p-5 space-y-4">
-          <div className="h-6 w-40 rounded bg-muted" />
-          <div className="h-4 w-72 max-w-full rounded bg-muted" />
-          <div className="h-10 w-full rounded-lg bg-muted" />
-          <div className="h-10 w-full rounded-lg bg-muted" />
-          <div className="h-10 w-36 rounded-lg bg-muted" />
+          <div className="h-6 w-56 rounded bg-muted" />
+          <div className="h-4 w-80 max-w-full rounded bg-muted" />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1.4fr_auto]">
+            <div className="h-10 rounded-lg bg-muted" />
+            <div className="h-10 rounded-lg bg-muted" />
+            <div className="h-10 w-28 rounded-lg bg-muted" />
+          </div>
         </section>
 
         {/* Indicadores */}
@@ -177,11 +191,11 @@ export default function Extratos() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
 
-  const [arquivoOFX, setArquivoOFX] = useState(null);
-  const [contaSelecionada, setContaSelecionada] = useState("");
+  const [arquivo, setArquivo] = useState(null);
   const [importando, setImportando] = useState(false);
   const [mensagemImportacao, setMensagemImportacao] = useState("");
   const [erroImportacao, setErroImportacao] = useState(false);
+  const [contaSelecionada, setContaSelecionada] = useState("");
 
   const arquivoInputRef = useRef(null);
 
@@ -196,6 +210,7 @@ export default function Extratos() {
   const [exportando, setExportando] = useState(false);
   const [erroCategoria, setErroCategoria] = useState("");
   const [erroExportacao, setErroExportacao] = useState("");
+  const [duplicidadeExpandida, setDuplicidadeExpandida] = useState(null);
 
   const LIMITE_POR_PAGINA = 20;
 
@@ -260,12 +275,20 @@ export default function Extratos() {
     setPagina(1); // Volta para a primeira página ao filtrar
   };
 
-  async function handleImportarOFX(e) {
+  async function handleImportar(e) {
     e.preventDefault();
 
-    if (!arquivoOFX || !contaSelecionada) {
+    if (!arquivo || !contaSelecionada) {
       setErroImportacao(true);
-      setMensagemImportacao("Selecione um arquivo OFX e uma conta bancária.");
+      setMensagemImportacao("Selecione um arquivo e uma conta bancária.");
+      return;
+    }
+
+    const extensao = arquivo.name.split(".").pop()?.toLowerCase();
+
+    if (extensao !== "ofx" && extensao !== "csv") {
+      setErroImportacao(true);
+      setMensagemImportacao("Formato inválido. Envie um arquivo .ofx ou .csv.");
       return;
     }
 
@@ -274,27 +297,25 @@ export default function Extratos() {
       setErroImportacao(false);
       setMensagemImportacao("");
 
-      const response = await importOFX(arquivoOFX, contaSelecionada);
+      const response =
+        extensao === "ofx"
+          ? await importOFX(arquivo, contaSelecionada)
+          : await importCSV(arquivo, contaSelecionada);
+
       const resultado = response.data;
 
       setMensagemImportacao(
         `Importação concluída! ${resultado.imported ?? 0} movimentações importadas e ${resultado.duplicates ?? 0} duplicadas ignoradas.`
       );
 
-      setArquivoOFX(null);
+      setArquivo(null);
+      if (arquivoInputRef.current) arquivoInputRef.current.value = "";
 
-      if (arquivoInputRef.current) {
-        arquivoInputRef.current.value = "";
-      }
-
-      // Recarrega a primeira página para mostrar os novos dados
-      // Atualiza a lista mantendo os filtros ativos
       setPagina(1);
       setAtualizarLista((anterior) => anterior + 1);
-
     } catch (error) {
       setErroImportacao(true);
-      setMensagemImportacao(error.message || "Erro ao importar arquivo OFX.");
+      setMensagemImportacao(error.message || "Erro ao importar arquivo.");
     } finally {
       setImportando(false);
     }
@@ -444,6 +465,73 @@ export default function Extratos() {
     }
   }
 
+  function renderAvisoDuplicidade(item) {
+    if (!item.possiveisDuplicatas?.length) return null;
+
+    const expandido = duplicidadeExpandida === item.id;
+
+    return (
+      <div className="mt-2">
+        <button
+          type="button"
+          onClick={() =>
+            setDuplicidadeExpandida(expandido ? null : item.id)
+          }
+          className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-600 transition hover:bg-amber-500/20"
+          aria-expanded={expandido}
+        >
+          <AlertTriangle size={14} />
+
+          Possível duplicidade ({item.possiveisDuplicatas.length})
+
+          {expandido ? (
+            <ChevronUp size={14} />
+          ) : (
+            <ChevronDown size={14} />
+          )}
+        </button>
+
+        {expandido && (
+          <div className="mt-2 space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+            <p className="text-xs font-semibold text-foreground">
+              Movimentação correspondente
+            </p>
+
+            {item.possiveisDuplicatas.map((duplicata) => (
+              <div
+                key={duplicata.id}
+                className="rounded-md border border-border bg-card p-3 text-xs"
+              >
+                <p className="font-medium text-foreground">
+                  {duplicata.descricao}
+                </p>
+
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+                  <span>{formatarData(duplicata.data)}</span>
+
+                  <span>{formatarMoeda(duplicata.valor)}</span>
+
+                  <span>
+                    {duplicata.tipo === "income" ? "Receita" : "Despesa"}
+                  </span>
+                </div>
+
+                <p className="mt-2 text-muted-foreground">
+                  Situação: aguardando análise
+                </p>
+              </div>
+            ))}
+
+            <p className="text-xs text-muted-foreground">
+              Esta movimentação pode ser uma duplicata. Confira os dados antes
+              de tomar qualquer decisão.
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const limparFiltros = () => {
     setBusca("");
     setBuscaDebounced("");
@@ -499,32 +587,38 @@ export default function Extratos() {
           </div>
         )}
 
-        {/* Formulário de Importação OFX */}
-        {/* Formulário de Importação OFX */}
+        {/* Importação unificada (OFX + CSV) */}
         <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h2 className="text-sm font-semibold text-foreground">
-                Importar extrato OFX
+                Importar extrato (OFX ou CSV)
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Envie o arquivo do seu banco para lançar as movimentações.
+                Envie o arquivo do seu banco (.ofx) ou um CSV no modelo do ConciliaMEI.
               </p>
             </div>
-
-            {mensagemImportacao && (
-              <span
-                role="status"
-                className={`text-xs font-medium ${erroImportacao ? "text-red-500" : "text-green-600"
-                  }`}
-              >
-                {mensagemImportacao}
-              </span>
-            )}
+            <a
+              href="/modelo-importacao.csv"
+              download
+              className="text-xs font-medium text-primary underline underline-offset-4"
+            >
+              Baixar modelo CSV
+            </a>
           </div>
 
+          {mensagemImportacao && (
+            <p
+              role="status"
+              className={`mt-3 text-xs font-medium ${erroImportacao ? "text-red-500" : "text-green-600"
+                }`}
+            >
+              {mensagemImportacao}
+            </p>
+          )}
+
           <form
-            onSubmit={handleImportarOFX}
+            onSubmit={handleImportar}
             className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-center"
           >
             <select
@@ -545,24 +639,26 @@ export default function Extratos() {
             <label className="flex h-10 cursor-pointer items-center gap-2 overflow-hidden rounded-lg border border-dashed border-border bg-background px-3 text-sm text-muted-foreground transition hover:border-primary/60 hover:bg-muted/30">
               <FileText size={16} className="shrink-0" />
               <span className="truncate">
-                {arquivoOFX ? arquivoOFX.name : "Selecionar arquivo .ofx"}
+                {arquivo ? arquivo.name : "Selecionar arquivo .ofx ou .csv"}
               </span>
               <input
                 ref={arquivoInputRef}
                 type="file"
-                accept=".ofx,.OFX"
+                accept=".ofx,.OFX,.csv,text/csv"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
+
                   if (file && file.size > 5 * 1024 * 1024) {
                     setErroImportacao(true);
-                    setMensagemImportacao("O arquivo OFX deve ter no máximo 5 MB.");
-                    setArquivoOFX(null);
+                    setMensagemImportacao("O arquivo deve ter no máximo 5 MB.");
+                    setArquivo(null);
                     e.target.value = "";
                     return;
                   }
+
                   setErroImportacao(false);
                   setMensagemImportacao("");
-                  setArquivoOFX(file || null);
+                  setArquivo(file || null);
                 }}
                 disabled={importando}
                 required
@@ -572,12 +668,17 @@ export default function Extratos() {
 
             <button
               type="submit"
-              disabled={importando || !arquivoOFX || !contaSelecionada}
+              disabled={importando || !arquivo || !contaSelecionada}
               className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {importando ? "Importando..." : "Importar"}
             </button>
           </form>
+
+          <p className="mt-3 text-xs text-muted-foreground">
+            Para CSV, colunas obrigatórias: data, descrição e valor. O tipo pode ser
+            informado como receita/despesa ou inferido pelo sinal do valor.
+          </p>
         </section>
 
         {/* Indicadores */}
@@ -746,7 +847,12 @@ export default function Extratos() {
                   <tbody className="divide-y divide-border">
                     {extratosFiltrados.map((item) => (
                       <tr key={item.id} className="transition hover:bg-muted/30">
-                        <td className="px-5 py-4 font-medium">{item.descricao}</td>
+                        <td className="px-5 py-4 font-medium">
+                          <div>
+                            {item.descricao}
+                            {renderAvisoDuplicidade(item)}
+                          </div>
+                        </td>
                         <td className="px-5 py-4">
                           <select
                             value={item.categoryId || ""}
@@ -800,7 +906,10 @@ export default function Extratos() {
                   <div key={item.id} className="space-y-3 p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="font-medium">{item.descricao}</p>
+                        <div>
+                          <p className="font-medium">{item.descricao}</p>
+                          {renderAvisoDuplicidade(item)}
+                        </div>
                         <p className="mt-1 text-xs text-muted-foreground">
                           <select
                             value={item.categoryId || ""}
