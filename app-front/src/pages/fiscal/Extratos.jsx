@@ -4,7 +4,7 @@ import {
   updateTransactionCategory,
 } from "../../api/transactionApi";
 import { getBankAccounts } from "../../api/bankAccountApi";
-import { importOFX } from "../../api/ofxApi";
+import { importOFX, importCSV } from "../../api/ofxApi";
 import { getCategories } from "../../api/categoryApi";
 import {
   ArrowDownRight,
@@ -115,6 +115,8 @@ function ExtratosSkeleton() {
           <div className="h-10 w-36 rounded-lg bg-muted" />
         </section>
 
+
+
         {/* Indicadores */}
         <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {[1, 2, 3].map((item) => (
@@ -178,6 +180,11 @@ export default function Extratos() {
   const [erro, setErro] = useState("");
 
   const [arquivoOFX, setArquivoOFX] = useState(null);
+  const [arquivoCSV, setArquivoCSV] = useState(null);
+  const [importandoCSV, setImportandoCSV] = useState(false);
+  const [mensagemCSV, setMensagemCSV] = useState("");
+  const [erroCSV, setErroCSV] = useState(false);
+  const arquivoCSVInputRef = useRef(null);
   const [contaSelecionada, setContaSelecionada] = useState("");
   const [importando, setImportando] = useState(false);
   const [mensagemImportacao, setMensagemImportacao] = useState("");
@@ -297,6 +304,38 @@ export default function Extratos() {
       setMensagemImportacao(error.message || "Erro ao importar arquivo OFX.");
     } finally {
       setImportando(false);
+    }
+  }
+
+  async function handleImportarCSV(event) {
+    event.preventDefault();
+
+    if (!arquivoCSV || !contaSelecionada) {
+      setErroCSV(true);
+      setMensagemCSV("Selecione uma conta bancária e um arquivo CSV.");
+      return;
+    }
+
+    try {
+      setImportandoCSV(true);
+      setErroCSV(false);
+      setMensagemCSV("");
+
+      const response = await importCSV(arquivoCSV, contaSelecionada);
+      const resultado = response.data;
+
+      setMensagemCSV(
+        `Importação concluída! ${resultado.imported ?? 0} movimentações importadas e ${resultado.duplicates ?? 0} duplicadas ignoradas.`
+      );
+      setArquivoCSV(null);
+      if (arquivoCSVInputRef.current) arquivoCSVInputRef.current.value = "";
+      setPagina(1);
+      setAtualizarLista((previous) => previous + 1);
+    } catch (error) {
+      setErroCSV(true);
+      setMensagemCSV(error.message || "Erro ao importar arquivo CSV.");
+    } finally {
+      setImportandoCSV(false);
     }
   }
 
@@ -578,6 +617,89 @@ export default function Extratos() {
               {importando ? "Importando..." : "Importar"}
             </button>
           </form>
+        </section>
+
+        <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Importar extrato CSV</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Importe movimentações de um arquivo CSV usando o modelo do ConciliaMEI.
+              </p>
+            </div>
+            <a
+              href="/modelo-importacao.csv"
+              download
+              className="text-xs font-medium text-primary underline underline-offset-4"
+            >
+              Baixar modelo CSV
+            </a>
+          </div>
+
+          {mensagemCSV && (
+            <p role="status" className={`mt-3 text-xs font-medium ${erroCSV ? "text-red-500" : "text-green-600"}`}>
+              {mensagemCSV}
+            </p>
+          )}
+
+          <form
+            onSubmit={handleImportarCSV}
+            className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-center"
+          >
+            <select
+              value={contaSelecionada}
+              onChange={(event) => setContaSelecionada(event.target.value)}
+              disabled={importandoCSV}
+              required
+              className="h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none transition focus:border-primary"
+            >
+              <option value="">Selecione a conta</option>
+              {contas.map((conta) => (
+                <option key={conta.id} value={conta.id}>
+                  {conta.accountName || conta.bankName || "Conta bancária"}
+                </option>
+              ))}
+            </select>
+
+            <label className="flex h-10 cursor-pointer items-center gap-2 overflow-hidden rounded-lg border border-dashed border-border bg-background px-3 text-sm text-muted-foreground transition hover:border-primary/60 hover:bg-muted/30">
+              <FileText size={16} className="shrink-0" />
+              <span className="truncate">
+                {arquivoCSV ? arquivoCSV.name : "Selecionar arquivo .csv"}
+              </span>
+              <input
+                ref={arquivoCSVInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file && file.size > 5 * 1024 * 1024) {
+                    setErroCSV(true);
+                    setMensagemCSV("O arquivo CSV deve ter no máximo 5 MB.");
+                    setArquivoCSV(null);
+                    event.target.value = "";
+                    return;
+                  }
+                  setErroCSV(false);
+                  setMensagemCSV("");
+                  setArquivoCSV(file || null);
+                }}
+                disabled={importandoCSV}
+                required
+                className="hidden"
+              />
+            </label>
+
+            <button
+              type="submit"
+              disabled={importandoCSV || !arquivoCSV || !contaSelecionada}
+              className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {importandoCSV ? "Importando..." : "Importar CSV"}
+            </button>
+          </form>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Colunas obrigatórias: data, descrição e valor. O tipo pode ser informado como receita/despesa ou inferido pelo sinal do valor.
+          </p>
         </section>
 
         {/* Indicadores */}

@@ -11,3 +11,15 @@ export function importOFX(file, bankAccountId) {
         body: formData,
     });
 }
+
+
+export function importCSV(file, bankAccountId) {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("bankAccountId", bankAccountId);
+
+    return apiRequest("/api/csv/import", {
+        method: "POST",
+        body: formData,
+    });
+}

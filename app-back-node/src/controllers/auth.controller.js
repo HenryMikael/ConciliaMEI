@@ -1,4 +1,6 @@
-import { registerSchema, loginSchema } from "../validators/auth.validator.js";
+import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, deleteAccountSchema } from "../validators/auth.validator.js";
+import { changeUserPassword, createPasswordResetToken, invalidatePasswordResetToken, resetUserPassword, deleteUserAccount } from "../services/account-security.service.js";
+import { sendPasswordResetEmail } from "../services/mail.service.js";
 import { 
     registerUser, 
     loginUser, 
@@ -191,6 +193,118 @@ export async function logout(req, res, next) {
         return res.status(200).json({
             status: "success",
             message: "Logout successful.",
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+
+export async function forgotPassword(req, res, next) {
+    try {
+        const validation = forgotPasswordSchema.safeParse(req.body);
+        if (!validation.success) {
+            return res.status(400).json({
+                status: "error",
+                message: "Informe um e-mail válido.",
+            });
+        }
+
+        const result = await createPasswordResetToken(validation.data.email);
+
+        // A mesma resposta é usada para e-mails cadastrados e não cadastrados.
+        if (result) {
+            try {
+                await sendPasswordResetEmail({
+                    to: result.user.email,
+                    name: result.user.name,
+                    token: result.token,
+                });
+            } catch (emailError) {
+                await invalidatePasswordResetToken(result.token);
+                // A resposta pública continua neutra para não revelar se o e-mail existe.
+                console.error("Não foi possível enviar o link de recuperação:", emailError.message);
+            }
+        }
+
+        return res.status(200).json({
+            status: "success",
+            message: "Se o e-mail estiver cadastrado, enviaremos um link para redefinir sua senha.",
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function resetPassword(req, res, next) {
+    try {
+        const validation = resetPasswordSchema.safeParse(req.body);
+        if (!validation.success) {
+            return res.status(400).json({
+                status: "error",
+                message: "Informe um token válido e uma senha com pelo menos 8 caracteres.",
+            });
+        }
+
+        await resetUserPassword(validation.data.token, validation.data.password);
+
+        return res.status(200).json({
+            status: "success",
+            message: "Senha redefinida com sucesso. Entre novamente na sua conta.",
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function changePassword(req, res, next) {
+    try {
+        const validation = changePasswordSchema.safeParse(req.body);
+        if (!validation.success) {
+            return res.status(400).json({
+                status: "error",
+                message: "Informe a senha atual e uma nova senha com pelo menos 8 caracteres.",
+            });
+        }
+
+        const result = await changeUserPassword(
+            req.user.id,
+            validation.data.currentPassword,
+            validation.data.newPassword,
+            req.cookies?.refreshToken
+        );
+
+        return res.status(200).json({
+            status: "success",
+            message: result.message,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function deleteAccount(req, res, next) {
+    try {
+        const validation = deleteAccountSchema.safeParse(req.body);
+        if (!validation.success) {
+            return res.status(400).json({
+                status: "error",
+                message: "Informe sua senha atual para confirmar a exclusão.",
+            });
+        }
+
+        await deleteUserAccount(req.user.id, validation.data.currentPassword);
+
+        res.clearCookie("refreshToken", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+            path: "/api/auth",
+        });
+
+        return res.status(200).json({
+            status: "success",
+            message: "Conta excluída com sucesso.",
         });
     } catch (error) {
         next(error);

@@ -86,7 +86,7 @@ export function AuthField({ id, label, icon: Icon, type = 'text', trailing, ...i
             <span>{label}</span>
             <span className="auth-input-wrap">
                 <Icon aria-hidden="true" />
-                <input id={id} type={type} {...inputProps} />
+                <input id={id} name={inputProps.name || id} type={type} {...inputProps} />
                 {trailing}
             </span>
         </label>
